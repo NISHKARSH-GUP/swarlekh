@@ -11,7 +11,7 @@
 
 ## Design rules (from DESIGN.md)
 
-- **Contrast:** WCAG AA at minimum. Body text is 16:1 on the light theme. Light and dark themes follow the system setting.
+- **Contrast:** WCAG AA at minimum. Body text is 16:1. The app uses one light theme, like an exam paper. Browser zoom and the operating system's high-contrast settings still apply.
 - **Colour is never the only signal:** the state pill always shows a word and an icon (Idle ○, Listening ●, Command ◆, Speaking ▶, Submitted ✓). Low time shows the words "Low time". Errors are prefixed with "Problem:".
 - **Live regions:** the state pill is `role=status`, so it is announced politely. Captions are not a live region. The tool already speaks every caption itself, and a live region would make a screen reader say it a second time (DECISIONS #7).
 

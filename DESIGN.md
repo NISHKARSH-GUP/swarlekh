@@ -11,15 +11,6 @@ colors:
     accent: "#2A3F8F"       # ink blue, the one accent, 9.0:1 on paper
     accent-soft: "#E4E8F6"  # accent wash behind the live piece
     danger: "#8E2A1E"       # destructive text, always paired with a word
-  dark:
-    paper: "#141517"
-    sheet: "#1C1D21"
-    ink: "#ECE8DF"
-    ink-muted: "#A9A498"
-    rule: "#34363C"
-    accent: "#A8B8FF"
-    accent-soft: "#232A45"
-    danger: "#FF9D8A"
 typography:
   display:
     fontFamily: "'Source Serif 4', Noto Sans <script>, Georgia, serif"
@@ -73,7 +64,7 @@ There is one accent, ink blue. It is used for focus, the live piece, the primary
 action and the state pill. Everything else is ink on paper. Danger red appears
 only next to a written word ("Deleted"). No state is shown by colour alone:
 every state has a word and an icon. All text pairs meet WCAG AA, and most meet
-AAA. The dark theme follows `prefers-color-scheme` and can be switched by hand.
+AAA. The app is light only, like an exam paper: dark ink on light paper (DECISIONS #25).
 
 ## Typography
 - Display type uses Source Serif 4. Answer text and the UI use Atkinson

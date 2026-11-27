@@ -9,17 +9,8 @@
   --r-sm: 4px; --r-md: 10px;
   --shadow-sheet: 0 1px 0 var(--rule), 0 12px 32px -18px rgba(28, 27, 25, 0.25);
   --ease: cubic-bezier(.2, .7, .2, 1);
-  color-scheme: light dark;
+  color-scheme: light; /* light only: exam papers are dark ink on light paper (DECISIONS #25) */
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #141517; --sheet: #1C1D21; --ink: #ECE8DF; --ink-muted: #A9A498; --rule: #34363C;
-    --accent: #A8B8FF; --accent-soft: #232A45; --danger: #FF9D8A; --on-accent: #141517;
-    --shadow-sheet: 0 1px 0 var(--rule), 0 12px 32px -18px rgba(0, 0, 0, 0.6);
-  }
-}
-:root[data-theme='light'] { --paper: #F7F4EC; --sheet: #FFFDF8; --ink: #1C1B19; --ink-muted: #55524B; --rule: #D9D3C4; --accent: #2A3F8F; --accent-soft: #E4E8F6; --danger: #8E2A1E; --on-accent: #FFFDF8; }
-:root[data-theme='dark'] { --paper: #141517; --sheet: #1C1D21; --ink: #ECE8DF; --ink-muted: #A9A498; --rule: #34363C; --accent: #A8B8FF; --accent-soft: #232A45; --danger: #FF9D8A; --on-accent: #141517; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
