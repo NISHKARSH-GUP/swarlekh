@@ -134,8 +134,8 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
           {left === null ? '--:--' : `${String(Math.floor(left / 60000)).padStart(2, '0')}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}`}
           {low && <span className="tag">Low time</span>}
         </span>
-        <span className={`pill pill-${st}`} role="status" aria-live="polite">
-          <span aria-hidden="true" className="pill-icon">{STATE_ICON[st]}</span> {STATE_LABEL[st]}
+        <span className={`pill pill-${st} ${engine.session.submitted ? 'pill-done' : ''}`} role="status" aria-live="polite">
+          <span aria-hidden="true" className="pill-icon">{engine.session.submitted ? '✓' : STATE_ICON[st]}</span> {engine.session.submitted && st === 'idle' ? 'Submitted' : STATE_LABEL[st]}
         </span>
       </header>
 
@@ -179,7 +179,7 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
           )}
           <ol className="sentences">
             {a.sentences.map((s, i) => (
-              <li key={s.id} className={`${s.paragraphBreak ? 'para' : ''} ${s.point ? 'point' : ''}`} data-n={i + 1}>
+              <li key={s.id} className={`${s.paragraphBreak ? 'para' : ''} ${s.point ? 'point' : ''} ${engine.highlight.includes(s.id) ? 'hl' : ''}`} data-n={i + 1}>
                 <span className="num" aria-hidden="true">{i + 1}</span>
                 <span className="text">{sentenceText(s)}</span>
               </li>

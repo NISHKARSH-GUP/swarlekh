@@ -294,7 +294,7 @@ export function SessionSheet({ id }: { id: string }) {
                     <li key={sn.id} className={`${sn.paragraphBreak ? 'para' : ''} ${sn.point ? 'point' : ''}`}>
                       <span className="num" aria-hidden="true">{i + 1}</span>
                       <span className="text">{sentenceText(sn)}</span>
-                      <span className="no-print trail"><AudioTrail sessionId={s.id} pieceIds={[...new Set(sn.parts.map((x) => x.pieceId ?? ''))]} /></span>
+                      <span className="no-print trail"><AudioTrail sessionId={s.id} pieceIds={[...new Set(sn.parts.map((x) => x.pieceId ?? ''))].filter((pid) => (s.pieces[pid]?.durationMs ?? 0) > 0)} /></span>
                     </li>
                   ))}
                 </ol>

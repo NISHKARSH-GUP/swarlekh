@@ -98,6 +98,9 @@ h1, h2, h3, .display { font-family: var(--font-display); font-weight: 600; line-
 .sentences { list-style: none; margin: 0; padding: 0; }
 .sentences li { display: grid; grid-template-columns: 64px minmax(0, 68ch); align-items: baseline; padding: 6px 0; font-size: 22px; line-height: 1.6; }
 .sentences li.para { margin-top: 24px; }
+.sentences li.hl { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
+.sentences li.hl .num { color: var(--accent); font-weight: 700; }
+.pill-done { border-color: var(--ink); font-weight: 700; }
 .sentences li.point .text::before { content: '•  '; }
 .sentences .num {
   font: 500 15px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-muted);

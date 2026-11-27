@@ -66,6 +66,8 @@ export class Engine {
   speaking = false;
   captions: Caption[] = [];
   lastCommand: LastCommand | null = null;
+  /** Sentence ids the last command changed or read, for the sighted live view. */
+  highlight: string[] = [];
   pending: Piece[] = []; // pieces captured but not yet appended
   keyMissing = false;
   micError: string | null = null;
@@ -289,6 +291,7 @@ export class Engine {
     }
     this.listening = true;
     this.addedThisRun = [];
+    this.highlight = [];
     this.log('listen-start');
     play('on');
     this.emit();
@@ -539,6 +542,8 @@ export class Engine {
     const before = this.session.answers;
     const r = fn();
     if (r.changed) {
+      const old = new Map(this.answer.sentences.map((x) => [x.id, sentenceText(x)]));
+      this.highlight = r.answer.sentences.filter((x) => old.get(x.id) !== sentenceText(x)).map((x) => x.id);
       this.session.answers = { ...this.session.answers, [this.question.id]: r.answer };
       this.history.push(label, before, this.session.answers);
       this.log('edit', label);
@@ -595,8 +600,10 @@ export class Engine {
         return this.feedback(heard, `Redid ${e.label}.`, false);
       }
       case 'read_sentence':
+        this.highlight = S[intent.n - 1] ? [S[intent.n - 1].id] : [];
         return this.feedback(heard, read(intent.n), false);
       case 'read_last':
+        this.highlight = S.length ? [S[S.length - 1].id] : [];
         return this.feedback(heard, S.length ? read(S.length) : 'The answer is empty.', false);
       case 'read_from':
         return this.feedback(
