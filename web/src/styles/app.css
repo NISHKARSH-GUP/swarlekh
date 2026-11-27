@@ -191,3 +191,33 @@ section + section { margin-top: 48px; }
   a { color: #000; text-decoration: none; }
   @page { margin: 18mm; }
 }
+
+/* Main screen */
+.skip { position: absolute; left: -9999px; top: 8px; background: var(--accent); color: var(--on-accent); padding: 8px 16px; border-radius: var(--r-sm); z-index: 10; }
+.skip:focus { left: 8px; }
+.home-nav { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 32px; max-width: 1120px; margin: 0 auto; flex-wrap: wrap; }
+.home-nav nav { display: flex; gap: 24px; flex-wrap: wrap; }
+.home-nav nav a { color: var(--ink); text-decoration: none; font-weight: 500; }
+.home-nav nav a:hover { text-decoration: underline; }
+.home { max-width: 1120px; margin: 0 auto; padding: 0 32px; }
+.hero { padding: 72px 0 64px; border-bottom: 1px solid var(--rule); }
+.hero .display { font-size: clamp(40px, 6.4vw, 72px); max-width: 16ch; }
+.hero .lede { max-width: 52ch; color: var(--ink); }
+.cta { display: flex; gap: 16px; flex-wrap: wrap; margin: 32px 0 12px; }
+.btn.big { font-size: 19px; padding: 16px 24px; min-height: 56px; }
+.band { padding: 56px 0; border-bottom: 1px solid var(--rule); }
+.band h2 { font-size: 32px; margin: 0 0 24px; }
+.band p { max-width: 62ch; }
+.band.two { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; }
+.band.two h2 { font-size: 28px; }
+.steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; counter-reset: step; }
+.steps li { counter-increment: step; border-top: 2px solid var(--ink); padding-top: 16px; }
+.steps li::before { content: counter(step, decimal-leading-zero); font: 500 15px var(--font-mono); color: var(--accent); }
+.steps h3 { font-size: 24px; margin: 8px 0; }
+.facts { padding-left: 20px; max-width: 70ch; }
+.facts li { margin: 10px 0; }
+.home-foot { max-width: 1120px; margin: 0 auto; padding: 32px; color: var(--ink-muted); font-size: 15px; }
+@media (max-width: 800px) {
+  .band.two, .steps { grid-template-columns: 1fr; gap: 32px; }
+  .home, .home-nav { padding-left: 20px; padding-right: 20px; }
+}
