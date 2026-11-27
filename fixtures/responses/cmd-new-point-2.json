@@ -1,11 +1,11 @@
 {
  "id": "cmd-new-point-2",
  "transcript": "Next point.",
- "ms": 307,
+ "ms": 172,
  "source": "human",
- "recordedAt": "2026-11-27T16:56:15.775Z",
+ "recordedAt": "2026-11-27T20:06:05.812Z",
  "raw": {
-  "request_id": "20261127_840d413a-f22a-42cc-ad15-99d78079eda5",
+  "request_id": "20261127_852f54f1-eab4-464e-b439-bae3568b7fdf",
   "transcript": "Next point.",
   "language_code": "en-IN"
  }

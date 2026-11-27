@@ -34,8 +34,10 @@ export interface CaptureLike {
   stopDictation(): Promise<void>;
   pauseVad(): Promise<void>;
   resumeVad(): Promise<void>;
-  startCommand(): Promise<void>;
+  startCommand(opts?: { preRollMs?: number }): Promise<void>;
   stopCommand(): Promise<Blob | null>;
+  /** Optional: open the microphone early so the first command already has pre-roll. */
+  warmUp?(opts?: { ifGranted?: boolean }): Promise<void>;
   /** True while the student is mid-utterance (VAD). Used to hold timer announcements for a gap. */
   userSpeaking?(): boolean;
 }
@@ -55,12 +57,26 @@ export interface EngineDeps {
   ephemeral?: boolean;
 }
 
-type Answers = Record<string, Answer>;
+/**
+ * One undo step holds only the answer that changed (not every answer), so 100 steps stay small even on a
+ * long paper and fit in the browser's local storage (DECISIONS #33).
+ */
+export interface Snap {
+  qid: string;
+  answer: Answer;
+}
+/** Keep only well-formed steps (older saves stored whole-paper copies; those are dropped, answers are not). */
+function validHistory(h: Saved['history']): Saved['history'] {
+  const ok = (e: { before?: unknown; after?: unknown }) =>
+    Boolean(e && (e.before as Snap)?.qid && (e.after as Snap)?.qid && (e.before as Snap).answer && (e.after as Snap).answer);
+  if (!h) return undefined;
+  return { past: (h.past ?? []).filter(ok), future: (h.future ?? []).filter(ok) };
+}
 
 export class Engine {
   paper: Paper;
   session: SessionState;
-  history: History<Answers>;
+  history: History<Snap>;
   listening = false;
   inCommand = false;
   speaking = false;
@@ -84,6 +100,7 @@ export class Engine {
   private captionId = 0;
   private commandReleasedAt = 0;
   private commandDownAt = 0;
+  private lastSpeechEnd = 0;
   private lastSpoken = '';
   private ticker: ReturnType<typeof setInterval> | null = null;
 
@@ -94,7 +111,7 @@ export class Engine {
     this.session.pieceOrder ??= [];
     this.session.metrics ??= { feedbackMs: [] };
     this.session.announced ??= [];
-    this.history = History.from<Answers>(deps.history, 100);
+    this.history = History.from<Snap>(validHistory(deps.history), 100);
     for (const q of this.paper.questions) this.session.answers[q.id] ??= { questionId: q.id, sentences: [] };
     if (!deps.stt) this.keyMissing = true;
   }
@@ -172,6 +189,7 @@ export class Engine {
       await this.deps.tts.speak(text, this.speechLang(text), 1, onStart);
     } finally {
       this.speaking = false;
+      this.lastSpeechEnd = performance.now();
       this.log('speak-end');
       if (this.listening && !this.inCommand) await this.deps.capture?.resumeVad();
       this.emit();
@@ -196,6 +214,7 @@ export class Engine {
 
   stopSpeech() {
     this.deps.tts.stop();
+    if (this.speaking) this.lastSpeechEnd = performance.now();
     this.speaking = false;
     this.emit();
   }
@@ -212,6 +231,7 @@ export class Engine {
     const first = !this.session.startedAt;
     if (first) this.session.startedAt = this.now();
     this.startTicker();
+    void this.deps.capture?.warmUp?.({ ifGranted: true }).catch(() => undefined); // microphone ready before the first command
     this.commit();
     const q = this.question;
     const intro = this.introText(first);
@@ -423,12 +443,12 @@ export class Engine {
     piece.text = text;
     if (!text) return;
     const ans = this.session.answers[piece.questionId];
-    const before = this.session.answers;
+    const before: Snap = { qid: piece.questionId, answer: ans };
     const { answer, added } = appendPiece(ans, piece.id, text, { insertAt: this.insertAt, breakKind: this.nextBreak });
     this.nextBreak = undefined;
     if (this.insertAt !== undefined) this.insertAt += added.length;
     this.session.answers = { ...this.session.answers, [piece.questionId]: answer };
-    this.history.push('dictation', before, this.session.answers);
+    this.history.push('dictation', before, { qid: piece.questionId, answer });
     this.session.pieceOrder!.push(piece.id);
     for (const n of added) {
       const id = answer.sentences[n - 1]?.id;
@@ -459,6 +479,8 @@ export class Engine {
   // ---------- commands ----------
   async commandDown() {
     if (this.inCommand) return;
+    // pre-roll only covers time since Swarlekh last spoke, so its own voice is never sent as part of a command
+    const preRollMs = this.speaking ? 0 : performance.now() - this.lastSpeechEnd;
     this.deps.tts.stop();
     this.speaking = false;
     this.inCommand = true;
@@ -473,7 +495,7 @@ export class Engine {
     if (!this.deps.capture || !this.deps.stt) return;
     if (this.listening) await this.deps.capture.pauseVad(); // submits partial dictation
     try {
-      await this.deps.capture.startCommand();
+      await this.deps.capture.startCommand({ preRollMs });
     } catch {
       this.inCommand = false;
       this.emit();
@@ -562,16 +584,23 @@ export class Engine {
   }
 
   private async edit(heard: string, label: string, fn: () => { answer: Answer; say: string; changed: boolean; needsChoice?: unknown }) {
-    const before = this.session.answers;
+    const before: Snap = { qid: this.question.id, answer: this.answer };
     const r = fn();
     if (r.changed) {
       const old = new Map(this.answer.sentences.map((x) => [x.id, sentenceText(x)]));
       this.highlight = r.answer.sentences.filter((x) => old.get(x.id) !== sentenceText(x)).map((x) => x.id);
       this.session.answers = { ...this.session.answers, [this.question.id]: r.answer };
-      this.history.push(label, before, this.session.answers);
+      this.history.push(label, before, { qid: this.question.id, answer: r.answer });
       this.log('edit', label);
     }
     return this.feedback(heard, r.say, r.changed);
+  }
+
+  /** " in question 2" when an undo/redo changes a question other than the one open. */
+  private elsewhere(qid: string) {
+    if (qid === this.question.id) return '';
+    const q = this.paper.questions.find((x) => x.id === qid);
+    return q ? ` in question ${q.number}` : '';
   }
 
   private wordLevelAllowed() {
@@ -613,14 +642,14 @@ export class Engine {
       case 'undo': {
         const e = this.history.undo();
         if (!e) return this.feedback(heard, 'Nothing to undo.', false);
-        this.session.answers = e.before;
-        return this.feedback(heard, `Undid ${e.label}.`, false);
+        this.session.answers = { ...this.session.answers, [e.before.qid]: e.before.answer };
+        return this.feedback(heard, `Undid ${e.label}${this.elsewhere(e.before.qid)}.`, false);
       }
       case 'redo': {
         const e = this.history.redo();
         if (!e) return this.feedback(heard, 'Nothing to redo.', false);
-        this.session.answers = e.after;
-        return this.feedback(heard, `Redid ${e.label}.`, false);
+        this.session.answers = { ...this.session.answers, [e.after.qid]: e.after.answer };
+        return this.feedback(heard, `Redid ${e.label}${this.elsewhere(e.after.qid)}.`, false);
       }
       case 'read_sentence':
         this.highlight = S[intent.n - 1] ? [S[intent.n - 1].id] : [];

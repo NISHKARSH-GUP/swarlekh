@@ -92,7 +92,7 @@ export function Home() {
             Speed: live sessions through Sarvam on 27 Nov 2026, with 30 spoken commands and 16 dictated pieces. <a href={`${REPO}/blob/main/docs/LATENCY_REPORT.md`}>Report</a>.
           </p>
           <dl className="stats-grid">
-            <div><dt>Commands understood</dt><dd>52 of 53</dd></div>
+            <div><dt>Commands understood</dt><dd>53 of 53</dd></div>
             <div><dt>Wrong destructive actions</dt><dd>0</dd></div>
             <div><dt>Spoken reply to a command, 95th percentile</dt><dd>1.8 s</dd></div>
             <div><dt>Dictated text on screen, 95th percentile</dt><dd>1.6 s</dd></div>
@@ -106,7 +106,7 @@ export function Home() {
             <li>English and Hindi are tested. Nine more languages are available but not yet tested.</li>
             <li>Commands are recognised in English. Replace and spell work in English answers only.</li>
             <li>Speed depends on Sarvam. In one of three live runs, one dictated piece took 19 seconds to appear. Its audio was already saved, and the student heard the capture sound at the pause as usual.</li>
-            <li>Tested so far with one speaker. “Redo” is often heard as “undo”, so “put it back” also works.</li>
+            <li>Tested so far with one speaker.</li>
             <li>No login: anyone who can reach the server can open the supervisor pages. Not for maths or diagrams.</li>
           </ul>
         </section>

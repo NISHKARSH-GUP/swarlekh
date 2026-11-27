@@ -146,7 +146,7 @@ npm run golden:report
 ## Known limits
 
 - Voice input needs a Sarvam key and an internet connection. Offline speech models are out of scope.
-- So far, testing has used one speaker. "Redo" is often heard as "undo", which is why "put it back" also works.
+- So far, testing has used one speaker.
 - Commands are English-only. Replace and spell work in English answers only.
 - The browser speech-recognition fallback is checked by behaviour, but it has not been tried in a browser where it actually works.
 - There is no login and no proctoring, and no support for maths or diagrams.

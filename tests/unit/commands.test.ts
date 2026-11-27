@@ -31,6 +31,7 @@ describe('command matcher', () => {
   it('real-voice mishearings from the golden set', () => {
     expect(ok('Spelled photosynthesis.')).toEqual({ type: 'spell', word: 'photosynthesis' });
     expect(ok('Put it back.')).toEqual({ type: 'redo' });
+    expect(ok('Rido.')).toEqual({ type: 'redo' }); // Sarvam's spelling with no key terms
   });
   it('navigation with everyday verbs (owner testing, 28 Nov)', () => {
     expect(ok('Change to question 1.')).toEqual({ type: 'goto_question', n: 1 });

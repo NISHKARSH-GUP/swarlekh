@@ -74,6 +74,7 @@ export class MicCapture {
   /** Start cutting dictation at pauses. */
   async startDictation() {
     const vad = await this.ensureVad();
+    void this.warmUp().catch(() => undefined);
     await vad.start();
     this.dictating = true;
     this.forceTimer ??= setInterval(() => {
@@ -101,7 +102,68 @@ export class MicCapture {
     if (this.dictating) await this.vad?.start();
   }
 
-  async startCommand() {
+  // ---- command clips: 16 kHz PCM from a tap that keeps the last half-second (pre-roll) ----
+  // Recording starts a moment after C goes down; a word spoken at once would be clipped. The tap keeps the
+  // most recent PRE_ROLL_MS in memory only (never stored or sent unless C is held) and puts it in front.
+  private static PRE_ROLL_MS = 500;
+  private tapCtx: AudioContext | null = null;
+  private ring: Float32Array[] = [];
+  private ringLen = 0;
+  private cmd: Float32Array[] | null = null;
+  private tapRate = 16000;
+
+  /**
+   * Start the microphone tap early so the first command already has pre-roll. With ifGranted, only when the
+   * microphone is already allowed (never prompt for permission over the welcome).
+   */
+  async warmUp(opts: { ifGranted?: boolean } = {}) {
+    if (this.tapCtx) return;
+    if (opts.ifGranted) {
+      const st = await navigator.permissions?.query({ name: 'microphone' as PermissionName }).catch(() => null);
+      if (st?.state !== 'granted') return;
+    }
+    const stream = await this.ensureStream();
+    try {
+      const ctx = new AudioContext({ sampleRate: 16000 });
+      this.tapRate = ctx.sampleRate;
+      const src = ctx.createMediaStreamSource(stream);
+      const proc = ctx.createScriptProcessor(1024, 1, 1);
+      const mute = ctx.createGain();
+      mute.gain.value = 0;
+      const keep = Math.ceil((MicCapture.PRE_ROLL_MS / 1000) * this.tapRate);
+      proc.onaudioprocess = (e) => {
+        const f = new Float32Array(e.inputBuffer.getChannelData(0));
+        if (this.cmd) this.cmd.push(f);
+        this.ring.push(f);
+        this.ringLen += f.length;
+        while (this.ring.length > 1 && this.ringLen - this.ring[0].length >= keep) this.ringLen -= this.ring.shift()!.length;
+      };
+      src.connect(proc);
+      proc.connect(mute).connect(ctx.destination); // a processor only runs when connected
+      this.tapCtx = ctx;
+    } catch {
+      this.tapCtx = null; // no tap: commands fall back to MediaRecorder without pre-roll
+    }
+  }
+
+  /** preRollMs: how much of the buffered audio to put in front (0 when Swarlekh was just speaking). */
+  async startCommand(opts: { preRollMs?: number } = {}) {
+    await this.warmUp().catch(() => undefined);
+    if (this.tapCtx) {
+      if (this.tapCtx.state === 'suspended') await this.tapCtx.resume();
+      const want = Math.round((Math.min(MicCapture.PRE_ROLL_MS, Math.max(0, opts.preRollMs ?? MicCapture.PRE_ROLL_MS)) / 1000) * this.tapRate);
+      // take only the newest `want` samples from the ring
+      const take: Float32Array[] = [];
+      let got = 0;
+      for (let k = this.ring.length - 1; k >= 0 && got < want; k--) {
+        const f = this.ring[k];
+        const need = want - got;
+        take.unshift(f.length <= need ? f : f.subarray(f.length - need));
+        got += Math.min(f.length, need);
+      }
+      this.cmd = take;
+      return;
+    }
     const stream = await this.ensureStream();
     this.chunks = [];
     const mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find((m) => MediaRecorder.isTypeSupported(m));
@@ -111,10 +173,24 @@ export class MicCapture {
   }
 
   /** Resolves with the command clip, or null if nothing was recorded. */
-  stopCommand(): Promise<Blob | null> {
+  async stopCommand(): Promise<Blob | null> {
+    if (this.cmd) {
+      await new Promise((r) => setTimeout(r, 120)); // let the last buffer of speech arrive
+      const parts = this.cmd;
+      this.cmd = null;
+      const n = parts.reduce((a, b) => a + b.length, 0);
+      if (n < this.tapRate * 0.25) return null;
+      const all = new Float32Array(n);
+      let o = 0;
+      for (const p of parts) {
+        all.set(p, o);
+        o += p.length;
+      }
+      return encodeWav(all, this.tapRate);
+    }
     const r = this.recorder;
     this.recorder = null;
-    if (!r || r.state === 'inactive') return Promise.resolve(null);
+    if (!r || r.state === 'inactive') return null;
     return new Promise((resolve) => {
       r.onstop = () => {
         const b = new Blob(this.chunks, { type: r.mimeType || 'audio/webm' });
@@ -125,6 +201,8 @@ export class MicCapture {
   }
 
   async destroy() {
+    await this.tapCtx?.close().catch(() => undefined);
+    this.tapCtx = null;
     await this.stopDictation();
     await this.vad?.destroy();
     this.vad = null;

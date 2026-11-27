@@ -24,12 +24,31 @@ test('walking slice: listen, pause-cut, transcribe, read back, edit by command',
   await expect(page.getByTestId('caption')).toContainText('Stopped. You added:');
   await expect(page.locator('.sentences li[data-n="1"] .text')).toHaveText('Photosynthesis happens in the leaves.');
 
-  // hold C → MediaRecorder clip → proxy → command matcher
+  // hold C → 16 kHz WAV clip with half a second of pre-roll → proxy → command matcher
+  await page.evaluate(() => {
+    const w = window as unknown as { __clips: { name: string; size: number; kind: string }[] };
+    w.__clips = [];
+    const orig = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (String(input).endsWith('/api/stt') && init?.body instanceof FormData) {
+        const f = init.body.get('file') as File;
+        w.__clips.push({ name: f.name, size: f.size, kind: String(init.body.get('kind')) });
+      }
+      return orig(input, init);
+    };
+  });
+  await expect(page.getByRole('status')).toContainText('Idle', { timeout: 20000 }); // read-back finished
+  await page.waitForTimeout(700); // quiet for longer than the pre-roll
   await page.keyboard.down('KeyC');
   await expect(page.getByRole('status')).toContainText('Command');
   await page.waitForTimeout(1200);
   await page.keyboard.up('KeyC');
   await expect(page.getByTestId('caption')).toHaveText('Sentence 1. Photosynthesis happens in the leaves.');
+  // held 1.2 s; with 0.5 s pre-roll the clip is about 1.8 s of 16-bit 16 kHz audio (32 kB a second)
+  const clips = await page.evaluate(() => (window as unknown as { __clips: { name: string; size: number; kind: string }[] }).__clips.filter((c) => c.kind === 'command'));
+  expect(clips.length).toBe(1);
+  expect(clips[0].name).toBe('clip.wav');
+  expect(clips[0].size).toBeGreaterThan(44 + 1.6 * 32000);
 
   await page.getByText('Type instead').click();
   const cmd = page.getByRole('textbox', { name: 'Command' });

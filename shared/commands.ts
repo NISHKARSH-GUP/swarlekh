@@ -88,7 +88,7 @@ const SOUNDALIKES: Record<string, string> = {
   quest: 'question', questions: 'question', questin: 'question',
   nex: 'next', necks: 'next', text: 'next', nekst: 'next',
   undue: 'undo', andu: 'undo', undoo: 'undo', 'un-do': 'undo',
-  redu: 'redo', 'ree-do': 'redo', reado: 'redo',
+  redu: 'redo', 'ree-do': 'redo', reado: 'redo', rido: 'redo', reedo: 'redo',
   paragraphs: 'paragraph', 'para': 'paragraph',
   sumit: 'submit', summit: 'submit', submits: 'submit',
   conform: 'confirm', confirmed: 'confirm',
@@ -240,10 +240,38 @@ function matchOne(raw: string): MatchResult {
 }
 
 /** Key terms sent to the recogniser for command clips (Sarvam allows up to 50). */
+/**
+ * Key terms sent to the recogniser for command clips (Sarvam allows 50). Order matters: with "undo" listed
+ * before "redo", a clear "Redo." came back as "Undo."; with "redo" first both are recognised (tested on the
+ * owner's recordings, 28 Nov 2026; DECISIONS #32).
+ */
 export const COMMAND_KEYTERMS: string[] = [
-  'scratch that', 'read sentence', 'read my answer', 'read the last sentence', 'read from sentence',
-  'read that back', 'spell', 'delete sentence', 'delete the last sentence', 'replace', 'with',
-  'add after sentence', 'new paragraph', 'new point', 'undo', 'redo', 'next question',
-  'put it back', 'previous question', 'go to question', 'repeat the question', 'time left', 'word count',
-  'unanswered', 'submit', 'confirm', 'cancel', 'help', 'what can I say',
+  'redo', 'undo',
+  'scratch that',
+  'read sentence',
+  'read my answer',
+  'read the last sentence',
+  'read from sentence',
+  'read that back',
+  'spell',
+  'delete sentence',
+  'delete the last sentence',
+  'replace',
+  'with',
+  'add after sentence',
+  'new paragraph',
+  'new point',
+  'next question',
+  'put it back',
+  'previous question',
+  'go to question',
+  'repeat the question',
+  'time left',
+  'word count',
+  'unanswered',
+  'submit',
+  'confirm',
+  'cancel',
+  'help',
+  'what can I say',
 ];

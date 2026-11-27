@@ -3,9 +3,12 @@
 import type { SessionState, Answer } from '../../../shared/types';
 import type { HistoryEntry } from '../../../shared/document';
 
+/** One undo step: the answer of one question before and after (see Snap in engine.ts). */
+type Step = { qid: string; answer: Answer };
+
 export interface Saved {
   session: SessionState;
-  history?: { past: HistoryEntry<Record<string, Answer>>[]; future: HistoryEntry<Record<string, Answer>>[] };
+  history?: { past: HistoryEntry<Step>[]; future: HistoryEntry<Step>[] };
 }
 
 const LS = (id: string) => `swarlekh.session.${id}`;

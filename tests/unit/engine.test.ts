@@ -24,6 +24,56 @@ const texts = (e: Engine) => e.answer.sentences.map(sentenceText);
 const said = (e: Engine) => e.captions[e.captions.length - 1]?.text;
 
 describe('engine', () => {
+  it("command pre-roll never includes Swarlekh's own voice", async () => {
+    const asked: number[] = [];
+    const capture: CaptureLike = {
+      startDictation: async () => {}, stopDictation: async () => {}, pauseVad: async () => {}, resumeVad: async () => {},
+      startCommand: async (o) => void asked.push(o?.preRollMs ?? -1), stopCommand: async () => null,
+    };
+    const e = new Engine({
+      paper: SAMPLE_PAPER,
+      session: { id: 'p', paperId: SAMPLE_PAPER.id, createdAt: 0, updatedAt: 0, currentQuestion: 0, answers: {}, pieces: {}, log: [], submitted: false },
+      stt: new MockStt(['Help.']), tts: new SilentTts(20), capture, sync: new ServerSync(false), ephemeral: true,
+    });
+    const speaking = e.say('A long reply that is still being spoken.');
+    await new Promise((r) => setTimeout(r, 30));
+    await e.commandDown(); // pressed while Swarlekh speaks
+    expect(asked[0]).toBe(0);
+    await e.commandUp();
+    await speaking;
+    await new Promise((r) => setTimeout(r, 300));
+    await e.commandDown(); // pressed after 300 ms of quiet
+    expect(asked[1]).toBeGreaterThan(250);
+    expect(asked[1]).toBeLessThan(5000);
+    await e.commandUp();
+  });
+
+  it('undo history stays small on a long paper and restores exactly, naming another question', async () => {
+    const paper = {
+      ...SAMPLE_PAPER,
+      questions: Array.from({ length: 10 }, (_, i) => ({ id: `q${i + 1}`, number: i + 1, text: `Question ${i + 1}`, marks: 10, wordLimit: 400 })),
+    };
+    const e = new Engine({
+      paper,
+      session: { id: 'long', paperId: paper.id, createdAt: 0, updatedAt: 0, currentQuestion: 0, answers: {}, pieces: {}, log: [], submitted: false },
+      stt: new MockStt(), tts: new SilentTts(0), capture: null, sync: new ServerSync(false), ephemeral: true,
+    });
+    const sentence = 'The mitochondria release energy by breaking down glucose in a series of steps. ';
+    for (let q = 0; q < 10; q++) {
+      e.session.currentQuestion = q;
+      for (let k = 0; k < 12; k++) await e.dictateText(sentence.repeat(3)); // about 400 words per answer, 120 steps
+    }
+    const size = JSON.stringify(e.history.toJSON()).length;
+    expect(size).toBeLessThan(1_500_000); // a whole-paper copy per step would be about 10 times this
+    e.session.currentQuestion = 0;
+    await e.runCommandText('undo'); // last change was in question 10
+    expect(e.captions[e.captions.length - 1].text).toBe('Undid dictation in question 10.');
+    expect(e.session.answers.q10.sentences.length).toBe(33);
+    expect(e.session.answers.q1.sentences.length).toBe(36); // untouched
+    await e.runCommandText('redo');
+    expect(e.session.answers.q10.sentences.length).toBe(36);
+  });
+
   it('replace with several matches asks which sentence, then applies to the one named', async () => {
     const e = make();
     await e.dictateText('The cell wall is rigid. A cell membrane is thin.');
