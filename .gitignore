@@ -1,0 +1,9 @@
+node_modules
+dist
+data
+.env
+web/public/vad
+test-results
+playwright-report
+*.log
+.DS_Store

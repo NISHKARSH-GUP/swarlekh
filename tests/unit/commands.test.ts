@@ -1,0 +1,43 @@
+import { describe, it, expect } from 'vitest';
+import { matchCommand } from '../../shared/commands';
+
+const ok = (s: string) => {
+  const r = matchCommand(s);
+  if (!r.ok) throw new Error(`no match for "${s}": ${r.reason}`);
+  return r.intent;
+};
+
+describe('command matcher', () => {
+  it('matches basic commands with punctuation and case from the recogniser', () => {
+    expect(ok('Scratch that.')).toEqual({ type: 'scratch' });
+    expect(ok('Read my answer.')).toEqual({ type: 'read_answer' });
+    expect(ok('Next question')).toEqual({ type: 'next_question' });
+    expect(ok('Undo.')).toEqual({ type: 'undo' });
+  });
+  it('reads numbers as digits, words, ordinals and homophones', () => {
+    expect(ok('Read sentence 3.')).toEqual({ type: 'read_sentence', n: 3 });
+    expect(ok('read sentence three')).toEqual({ type: 'read_sentence', n: 3 });
+    expect(ok('read sentence to')).toEqual({ type: 'read_sentence', n: 2 });
+    expect(ok('Read sentence for.')).toEqual({ type: 'read_sentence', n: 4 });
+    expect(ok('delete sentence twenty one')).toEqual({ type: 'delete_sentence', n: 21 });
+    expect(ok('go to question second')).toEqual({ type: 'goto_question', n: 2 });
+    expect(ok('read sentence number 12')).toEqual({ type: 'read_sentence', n: 12 });
+  });
+  it('tolerates sound-alikes and fillers', () => {
+    expect(ok('please read sentense 2')).toEqual({ type: 'read_sentence', n: 2 });
+    expect(ok('Okay, scratch that please.')).toEqual({ type: 'scratch' });
+    expect(ok('red the last sentence')).toEqual({ type: 'read_last' });
+  });
+  it('parses replace with verbatim words', () => {
+    expect(ok('Replace mitochondria with nucleus.')).toEqual({ type: 'replace', from: 'mitochondria', to: 'nucleus' });
+    expect(ok('replace "their" with "there"')).toEqual({ type: 'replace', from: 'their', to: 'there' });
+  });
+  it('spell strips "the word"', () => {
+    expect(ok('spell the word photosynthesis')).toEqual({ type: 'spell', word: 'photosynthesis' });
+  });
+  it('refuses unclear input rather than guessing', () => {
+    expect(matchCommand('the cell is the basic unit of life').ok).toBe(false);
+    expect(matchCommand('delete').ok).toBe(false);
+    expect(matchCommand('').ok).toBe(false);
+  });
+});
