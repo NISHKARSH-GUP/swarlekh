@@ -6,5 +6,6 @@ export function App() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (path === '/') return <Home />;
   if (path === '/write') return <WriteView />;
+  if (path === '/demo') return <WriteView demo />;
   return <NotFound />;
 }

@@ -93,3 +93,24 @@ export async function bootEngine(opts: { paperId?: string; sessionId?: string; m
   window.addEventListener('online', () => void engine.recoverPending());
   return { engine, health, restored: Boolean(saved) };
 }
+
+/** Demo: real engine, mock recognition, scripted input, nothing saved. `silent` skips audio (headless/CI). */
+export async function bootDemo(opts: { silent: boolean }) {
+  const { DemoCapture, DemoDriver } = await import('../demo/demo');
+  const health = await getHealth();
+  const paper: Paper = await (await fetch('/api/papers/sample-science')).json();
+  const stt = new MockStt();
+  const browser: TtsProvider = BrowserTts.available() ? new BrowserTts() : new SilentTts(40);
+  const tts: TtsProvider = opts.silent ? new SilentTts(8) : health.sarvam ? new SarvamTts(browser) : browser;
+  const engine = new Engine({
+    paper,
+    session: freshSession(paper),
+    stt,
+    tts,
+    capture: new DemoCapture(),
+    sync: new ServerSync(false),
+    ephemeral: true,
+  });
+  const driver = new DemoDriver(engine, stt, opts.silent ? { charMs: 4, gapMs: 120 } : { charMs: 55, gapMs: 700 });
+  return { engine, health, restored: false, driver };
+}

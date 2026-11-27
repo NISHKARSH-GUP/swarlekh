@@ -44,6 +44,8 @@ export interface EngineDeps {
   capture: CaptureLike | null;
   sync: ServerSync;
   now?: () => number;
+  /** Demo mode: nothing is saved locally or on the server. */
+  ephemeral?: boolean;
 }
 
 type Answers = Record<string, Answer>;
@@ -138,7 +140,7 @@ export class Engine {
   /** Persist after every change: locally at once, to the server debounced. */
   private commit() {
     this.session.updatedAt = this.now();
-    saveLocal({ session: this.session, history: this.history.toJSON() });
+    if (!this.deps.ephemeral) saveLocal({ session: this.session, history: this.history.toJSON() });
     this.deps.sync.scheduleSession(this.session);
     this.emit();
   }
@@ -290,7 +292,7 @@ export class Engine {
     this.session.pieces[piece.id] = piece;
     this.pending = [...this.pending, piece];
     this.commit();
-    void putAudio({ pieceId: piece.id, sessionId: this.session.id, blob: wav, uploaded: false }).then(() =>
+    if (!this.deps.ephemeral) void putAudio({ pieceId: piece.id, sessionId: this.session.id, blob: wav, uploaded: false }).then(() =>
       this.deps.sync.uploadAudio(this.session.id, piece.id, wav),
     );
     play('piece');

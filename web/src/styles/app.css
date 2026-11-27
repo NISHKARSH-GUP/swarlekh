@@ -78,6 +78,12 @@ h1, h2, h3, .display { font-family: var(--font-display); font-weight: 600; line-
 }
 @keyframes pulse { from { opacity: .8; transform: scale(1); } to { opacity: 0; transform: scale(1.15); } }
 
+.demo-banner { grid-area: notice; padding: 16px 32px; background: var(--accent-soft); border-bottom: 1px solid var(--rule); }
+.demo-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.demo-narration { font: 500 22px/1.4 var(--font-display); margin: 8px 0 4px; max-width: 70ch; }
+.demo-student { margin: 4px 0 0; font-size: 18px; }
+.demo-student .who, .cap-label { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-muted); margin-right: 8px; }
+.demo-done { margin: 8px 0 0; font-weight: 600; }
 .notice { grid-area: notice; padding: 12px 32px; background: var(--accent-soft); border-bottom: 1px solid var(--rule); }
 .notice p { margin: 4px 0; }
 

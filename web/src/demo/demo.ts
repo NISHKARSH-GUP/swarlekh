@@ -1,0 +1,128 @@
+// Scripted demo: drives the real engine through the mock speech provider. No microphone, no key.
+// Every "student" line goes through the same path as real audio: piece saved → transcribed → cleaned → appended.
+import type { Engine, CaptureLike } from '../engine/engine';
+import type { MockStt } from '../speech/stt';
+
+export type DemoStep =
+  | { t: 'narrate'; text: string }
+  | { t: 'begin' }
+  | { t: 'listen' }
+  | { t: 'stop' }
+  | { t: 'dictate'; text: string; heardAs?: string } // heardAs: what recognition returns (to show a mistake)
+  | { t: 'command'; text: string; heardAs?: string };
+
+export const DEMO_SCRIPT: DemoStep[] = [
+  { t: 'narrate', text: 'Swarlekh reads each question aloud. The student never needs the screen.' },
+  { t: 'begin' },
+  { t: 'narrate', text: 'The student presses Space and speaks. Each natural pause cuts a piece, which is saved, then transcribed.' },
+  { t: 'listen' },
+  { t: 'dictate', text: 'Photosynthesis is how green plants make their own food.' },
+  { t: 'dictate', text: 'Chlorophyll absorbs light energy from the sun.', heardAs: 'Chlorophyll absorbs light energy from the son.' },
+  { t: 'dictate', text: 'The raw materials are carbon dioxide and water.' },
+  { t: 'narrate', text: 'The student presses Space again. Swarlekh reads back what was just added.' },
+  { t: 'stop' },
+  { t: 'narrate', text: 'Recognition wrote "son" instead of "sun". The student hears it, holds C and corrects it by voice.' },
+  { t: 'command', text: 'Replace son with sun.' },
+  { t: 'narrate', text: 'Any sentence can be read back by number.' },
+  { t: 'command', text: 'Read sentence 2.' },
+  { t: 'narrate', text: 'A false start is removed with one command, and undo always works.' },
+  { t: 'listen' },
+  { t: 'dictate', text: 'I think, no wait.' },
+  { t: 'stop' },
+  { t: 'command', text: 'Scratch that.' },
+  { t: 'command', text: 'Word count.' },
+  { t: 'command', text: 'Time left.' },
+  { t: 'narrate', text: 'When finished, the student submits. Swarlekh speaks a summary and waits for confirmation.' },
+  { t: 'command', text: 'Submit.' },
+  { t: 'command', text: 'Confirm.' },
+  { t: 'narrate', text: 'That is the whole loop. Nothing in this demo was saved.' },
+];
+
+/** Capture stand-in: no microphone. The driver feeds pieces directly. */
+export class DemoCapture implements CaptureLike {
+  async startDictation() {}
+  async stopDictation() {}
+  async pauseVad() {}
+  async resumeVad() {}
+  async startCommand() {}
+  async stopCommand() {
+    return new Blob([new Uint8Array(64)], { type: 'audio/webm' });
+  }
+}
+
+export interface DemoView {
+  narration: string;
+  student: string;
+  step: number;
+  total: number;
+  done: boolean;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export class DemoDriver {
+  view: DemoView = { narration: '', student: '', step: 0, total: DEMO_SCRIPT.length, done: false };
+  private stopped = false;
+  onChange?: () => void;
+
+  constructor(private engine: Engine, private stt: MockStt, private pace: { charMs: number; gapMs: number }) {}
+
+  private set(v: Partial<DemoView>) {
+    this.view = { ...this.view, ...v };
+    this.onChange?.();
+  }
+
+  /** Wait until the engine is quiet: not speaking, nothing being transcribed. */
+  private async settle() {
+    for (let i = 0; i < 600 && !this.stopped; i++) {
+      if (!this.engine.speaking && this.engine.pending.length === 0 && !this.engine.inCommand) return;
+      await sleep(50);
+    }
+  }
+
+  stop() {
+    this.stopped = true;
+    this.engine.stopSpeech();
+  }
+
+  async run() {
+    for (let i = 0; i < DEMO_SCRIPT.length && !this.stopped; i++) {
+      const s = DEMO_SCRIPT[i];
+      this.set({ step: i + 1 });
+      switch (s.t) {
+        case 'narrate':
+          this.set({ narration: s.text, student: '' });
+          await sleep(this.pace.gapMs * 2);
+          break;
+        case 'begin':
+          await this.engine.begin();
+          break;
+        case 'listen':
+          await this.engine.startListening();
+          break;
+        case 'stop':
+          await this.engine.stopListening();
+          break;
+        case 'dictate': {
+          this.set({ student: s.text });
+          await sleep(Math.max(200, s.text.length * this.pace.charMs)); // speaking time
+          this.stt.push({ text: s.heardAs ?? s.text, delayMs: Math.min(400, this.pace.gapMs) });
+          this.engine.onPiece(new Blob([new Uint8Array(64)], { type: 'audio/wav' }), s.text.length * 60);
+          await sleep(this.pace.gapMs);
+          break;
+        }
+        case 'command': {
+          await this.engine.commandDown();
+          this.set({ student: `(holding C) ${s.text}` });
+          await sleep(Math.max(200, s.text.length * this.pace.charMs));
+          this.stt.push({ text: s.heardAs ?? s.text, delayMs: Math.min(300, this.pace.gapMs) });
+          await this.engine.commandUp();
+          break;
+        }
+      }
+      await this.settle();
+      await sleep(this.pace.gapMs);
+    }
+    this.set({ done: true, student: '' });
+  }
+}

@@ -1,7 +1,8 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import type { Engine, UiState } from '../engine/engine';
 import { formatTimeLeft } from '../engine/engine';
-import { bootEngine, type Health } from '../engine/boot';
+import { bootEngine, bootDemo, type Health } from '../engine/boot';
+import type { DemoDriver } from '../demo/demo';
 import { sentenceText, answerWords } from '../../../shared/document';
 import { KEYS } from '../config/keys';
 
@@ -19,19 +20,26 @@ function isTextField(el: EventTarget | null) {
   return e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT' || e.isContentEditable;
 }
 
-export function useEngine(opts: Parameters<typeof bootEngine>[0]) {
-  const [ctx, setCtx] = useState<{ engine: Engine; health: Health; restored: boolean } | null>(null);
+type Ctx = { engine: Engine; health: Health; restored: boolean; driver?: DemoDriver };
+
+export function useEngine(opts: Parameters<typeof bootEngine>[0] & { demo?: { silent: boolean } }) {
+  const [ctx, setCtx] = useState<Ctx | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, force] = useReducer((x: number) => x + 1, 0);
   useEffect(() => {
     let off: (() => void) | undefined;
-    bootEngine(opts)
+    const boot: Promise<Ctx> = opts.demo ? bootDemo(opts.demo) : bootEngine(opts);
+    boot
       .then((c) => {
         setCtx(c);
-        const u = new URL(window.location.href);
-        u.searchParams.delete('new');
-        u.searchParams.set('session', c.engine.session.id);
-        window.history.replaceState(null, '', u);
+        if (!opts.demo) {
+          const u = new URL(window.location.href);
+          u.searchParams.delete('new');
+          u.searchParams.set('session', c.engine.session.id);
+          window.history.replaceState(null, '', u);
+        } else if (c.driver) {
+          c.driver.onChange = force;
+        }
         off = c.engine.subscribe(force);
         (window as unknown as { swarlekh: Engine }).swarlekh = c.engine; // for tests and the demo harness
       })
@@ -44,14 +52,16 @@ export function useEngine(opts: Parameters<typeof bootEngine>[0]) {
   return { ctx, error };
 }
 
-function useShortcuts(engine: Engine | undefined) {
+function useShortcuts(engine: Engine | undefined, driver?: DemoDriver) {
   useEffect(() => {
     if (!engine) return;
     const down = (e: KeyboardEvent) => {
       if (e.code === KEYS.stopSpeech.code) {
         engine.stopSpeech();
+        driver?.stop();
         return;
       }
+      if (driver) return; // the demo drives itself
       if (isTextField(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code === KEYS.toggleListening.code) {
         e.preventDefault();
@@ -81,22 +91,25 @@ function useShortcuts(engine: Engine | undefined) {
       window.removeEventListener('keyup', up, true);
       window.removeEventListener('blur', blur);
     };
-  }, [engine]);
+  }, [engine, driver]);
 }
 
 function Key({ k }: { k: string }) {
   return <kbd className="keycap">{k}</kbd>;
 }
 
-export function WriteView() {
+export function WriteView({ demo = false }: { demo?: boolean }) {
   const params = new URLSearchParams(window.location.search);
   const { ctx, error } = useEngine({
     mock: params.has('mock'),
     sessionId: params.get('session') ?? undefined,
     fresh: params.has('new'),
+    demo: demo ? { silent: params.has('silent') } : undefined,
   });
   const engine = ctx?.engine;
-  useShortcuts(engine);
+  const driver = ctx?.driver;
+  useShortcuts(engine, driver);
+  const [demoStarted, setDemoStarted] = useState(false);
   const dictRef = useRef<HTMLInputElement>(null);
   const cmdRef = useRef<HTMLInputElement>(null);
 
@@ -125,7 +138,25 @@ export function WriteView() {
         </span>
       </header>
 
-      {(!ctx.health.sarvam || engine.micError) && (
+      {driver && (
+        <section className="demo-banner" aria-label="Demo">
+          <div className="demo-head">
+            <p className="eyebrow">Demo · scripted, no microphone, nothing saved{driver.view.step ? ` · step ${driver.view.step} of ${driver.view.total}` : ''}</p>
+            {!demoStarted ? (
+              <button className="btn primary" onClick={() => { setDemoStarted(true); void driver.run(); }}>Play the demo</button>
+            ) : driver.view.done ? (
+              <a className="btn" href="/">Back to the main screen</a>
+            ) : (
+              <button className="btn" onClick={() => driver.stop()}>Stop demo <Key k="Esc" /></button>
+            )}
+          </div>
+          <p className="demo-narration" data-testid="narration">{driver.view.narration || 'Press Play to watch a scripted session. Everything Swarlekh says appears as captions at the bottom.'}</p>
+          {driver.view.student && <p className="demo-student" data-testid="student"><span className="who">Student says</span> {driver.view.student}</p>}
+          {driver.view.done && <p className="demo-done" role="status">Demo finished.</p>}
+        </section>
+      )}
+
+      {!driver && (!ctx.health.sarvam || engine.micError) && (
         <div className="notice" role="note">
           {!ctx.health.sarvam && <p><strong>Speech key not set.</strong> Voice input needs a Sarvam key on the server. Until then, type below. Read-back uses the browser voice.</p>}
           {engine.micError && <p><strong>Microphone {engine.micError === 'denied' ? 'access denied' : 'not found'}.</strong> Type your answer below.</p>}
