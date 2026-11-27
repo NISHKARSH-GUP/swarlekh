@@ -84,7 +84,7 @@ AAA. The app is light only, like an exam paper: dark ink on light paper (DECISIO
   rail on the right holds the state pill, timer, word count and last command
   with Undo. Below 900px the rail moves above the sheet. The caption bar is
   always at the bottom.
-- **Main screen.** An editorial single column with these sections: one-line
+- **Main screen.** The hero has the statement on the left and, on the right, an illustration of how the app works: speech cut at pauses, numbered sentences, and "son" corrected to "sun" by a spoken command. It is drawn in HTML and SVG with real text, and has a text alternative. Below the hero is an editorial single column with these sections: one-line
   statement, Watch the demo, how it works (3 steps), who it is for, honest
   limits, prior work.
 - **Supervisor.** A plain table of sessions. The answer sheet has a print
@@ -112,7 +112,7 @@ drop like paper on a desk. Corners are mostly small. The state pill is round.
 - Use focus rings that are visible: 3px accent with a 2px offset.
 
 ## Don't
-- Don't use gradients, glass or decorative illustration.
+- Don't use gradients, glass, stock photos or decorative illustration. An illustration is allowed when it explains the mechanism, like the hero's answer-sheet scene.
 - Don't use motion that delays input.
 - Don't use hype copy.
 - Don't use any number not in the brief.

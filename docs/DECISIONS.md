@@ -50,3 +50,9 @@ Each entry: what was decided, and why. Newest at the bottom.
     - The nav is not morphed between pages, because pages with different links left a stretched ghost.
 
     Checked on every nav hop in Chromium.
+27. **Hero illustration (owner's request, 28 Nov 2026: the landing page looked bland).** The hero illustration explains how the app works, not decoration and not a photo:
+    - It shows speech cut into pieces at pauses, the numbered sentences they became, and a misheard word ("son") corrected to "sun" by a held-C spoken command.
+    - It is drawn in HTML, CSS and SVG with real text in the site fonts, so it stays sharp at any size and loads nothing from outside.
+    - Screen readers get one text description (`role="img"` with an `aria-label`).
+    - Its short entrance animation is off under reduced motion.
+    - A stock photo was ruled out: licensing is unclear, it would break the no-CDN rule, and a photo would not explain the product.

@@ -1,5 +1,6 @@
 // Main screen for judges and supervisors. Copy uses only the facts in the brief and our own measurements.
 import { KEYS } from '../config/keys';
+import { HeroFigure } from './HeroFigure';
 
 const REPO = 'https://github.com/NISHKARSH-GUP/swarlekh';
 
@@ -20,6 +21,7 @@ export function Home() {
 
       <main id="main" className="home">
         <section className="hero" aria-labelledby="hero-h">
+          <div className="hero-text">
           <p className="eyebrow">For blind and low-vision students</p>
           <h1 id="hero-h" className="display">Write exam answers by voice, without looking at the screen.</h1>
           <p className="lede">
@@ -31,6 +33,8 @@ export function Home() {
             <a className="btn big" href="/write?new">Try it with your voice</a>
           </div>
           <p className="meta">The demo needs no microphone and no key. It plays a scripted session, captions included.</p>
+          </div>
+          <HeroFigure />
         </section>
 
         <section className="band" aria-labelledby="how-h">
