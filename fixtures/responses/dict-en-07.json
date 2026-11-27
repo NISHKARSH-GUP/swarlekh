@@ -1,11 +1,11 @@
 {
  "id": "dict-en-07",
  "transcript": "It releases energy by breaking down glucose.",
- "ms": 358,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:32.619Z",
+ "ms": 263,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:24.257Z",
  "raw": {
-  "request_id": "20261127_bfc26022-04bc-4f7d-8cc2-50bcf013b6e6",
+  "request_id": "20261127_709d8718-28a6-40cf-8803-1845f6928641",
   "transcript": "It releases energy by breaking down glucose.",
   "language_code": "en-IN"
  }

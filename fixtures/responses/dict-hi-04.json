@@ -1,11 +1,11 @@
 {
  "id": "dict-hi-04",
  "transcript": "क्लोरोफिल सूर्य के प्रकाश को अवशोषित करता है।",
- "ms": 277,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:38.550Z",
+ "ms": 328,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:29.510Z",
  "raw": {
-  "request_id": "20261127_2cbf2bef-8323-4932-87af-d4fec9affb8f",
+  "request_id": "20261127_3ce7eefb-aa52-47fd-a30d-bb4c08d46ea8",
   "transcript": "क्लोरोफिल सूर्य के प्रकाश को अवशोषित करता है।",
   "language_code": "hi-IN"
  }

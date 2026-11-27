@@ -1,11 +1,11 @@
 {
  "id": "cmd-word-count-1",
  "transcript": "Word count.",
- "ms": 247,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:23.385Z",
+ "ms": 216,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:16.440Z",
  "raw": {
-  "request_id": "20261127_d2ef98b6-cb83-484f-a26f-1765c93a2f8f",
+  "request_id": "20261127_5d5723be-73d3-47ad-a0d7-bc5be69d5f85",
   "transcript": "Word count.",
   "language_code": "en-IN"
  }

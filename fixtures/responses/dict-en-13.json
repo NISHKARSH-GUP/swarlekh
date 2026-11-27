@@ -1,12 +1,12 @@
 {
  "id": "dict-en-13",
- "transcript": "Plants. Plants need sunlight to make food.",
- "ms": 812,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:35.116Z",
+ "transcript": "Plants plants need sunlight to make food.",
+ "ms": 383,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:27.431Z",
  "raw": {
-  "request_id": "20261127_841c49bf-3f3f-4b0b-82f0-e3ad40eaaa9d",
-  "transcript": "Plants. Plants need sunlight to make food.",
+  "request_id": "20261127_31d9fa21-049b-4933-ac15-a97b8b7e93b3",
+  "transcript": "Plants plants need sunlight to make food.",
   "language_code": "en-IN"
  }
 }

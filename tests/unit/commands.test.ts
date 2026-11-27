@@ -28,6 +28,10 @@ describe('command matcher', () => {
     expect(ok('Okay, scratch that please.')).toEqual({ type: 'scratch' });
     expect(ok('red the last sentence')).toEqual({ type: 'read_last' });
   });
+  it('real-voice mishearings from the golden set', () => {
+    expect(ok('Spelled photosynthesis.')).toEqual({ type: 'spell', word: 'photosynthesis' });
+    expect(ok('Put it back.')).toEqual({ type: 'redo' });
+  });
   it('parses replace with verbatim words', () => {
     expect(ok('Replace mitochondria with nucleus.')).toEqual({ type: 'replace', from: 'mitochondria', to: 'nucleus' });
     expect(ok('replace "their" with "there"')).toEqual({ type: 'replace', from: 'their', to: 'there' });

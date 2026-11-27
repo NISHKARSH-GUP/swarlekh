@@ -1,11 +1,11 @@
 {
  "id": "cmd-scratch-1",
  "transcript": "Scratch that.",
- "ms": 315,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:16.733Z",
+ "ms": 349,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:09.849Z",
  "raw": {
-  "request_id": "20261127_beec67e7-666e-4a2d-8e26-70761e7e9afd",
+  "request_id": "20261127_ac92e9e4-537e-4046-a345-5ccf1066630a",
   "transcript": "Scratch that.",
   "language_code": "en-IN"
  }

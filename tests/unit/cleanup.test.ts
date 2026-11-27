@@ -11,5 +11,10 @@ describe('cleanup', () => {
     expect(splitSentences('कोशिका जीवन की इकाई है। यह विभाजित होती है।')).toEqual(['कोशिका जीवन की इकाई है।', 'यह विभाजित होती है।']);
     expect(splitSentences('no terminator here')).toEqual(['no terminator here']);
   });
+  it('drops standalone fillers only', () => {
+    expect(cleanText('The products are glucose and oxygen, um, and the glucose is stored.')).toBe('The products are glucose and oxygen, and the glucose is stored.');
+    expect(cleanText('Uh the cell divides.')).toBe('the cell divides.');
+    expect(cleanText('The umbrella and the human.')).toBe('The umbrella and the human.');
+  });
   it('counts words', () => expect(wordCount('One, two  three.')).toBe(3));
 });

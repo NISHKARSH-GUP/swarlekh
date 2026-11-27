@@ -588,7 +588,7 @@
    "kind": "dictation",
    "lang": "en-IN",
    "say": "The speed of light is about three lakh kilometres per second.",
-   "expect": "The speed of light is about three lakh kilometres per second.",
+   "expect": "The speed of light is about 300000 kilometres per second.",
    "placeholder": true,
    "notes": ""
   },

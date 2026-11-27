@@ -1,12 +1,12 @@
 {
  "id": "dict-en-12",
- "transcript": "The products are glucose and oxygen, arm, and the glucose is stored as starch.",
- "ms": 430,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:34.297Z",
+ "transcript": "The products are glucose and oxygen, um, and the glucose is stored as starch.",
+ "ms": 387,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:27.044Z",
  "raw": {
-  "request_id": "20261127_de7ad738-7347-4b69-886b-3bb6c22d9baf",
-  "transcript": "The products are glucose and oxygen, arm, and the glucose is stored as starch.",
+  "request_id": "20261127_d1315caa-38d3-4129-91e2-ba59bcd69e69",
+  "transcript": "The products are glucose and oxygen, um, and the glucose is stored as starch.",
   "language_code": "en-IN"
  }
 }

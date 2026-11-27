@@ -17,8 +17,15 @@ export function collapseRepeats(text: string): string {
   return out.join(' ');
 }
 
+/** Standalone hesitation sounds only. Real words are never removed. */
+const FILLERS = /(^|[\s,])(?:um+|uh+|umm+|uhh+|erm+|hmm+)(?=[\s,.?!]|$)[,]?/gi;
+
+export function dropFillers(text: string): string {
+  return text.replace(FILLERS, '$1').replace(/\s+,/g, ',').replace(/,\s*,/g, ',').replace(/\s+/g, ' ').replace(/^,\s*/, '').trim();
+}
+
 export function cleanText(raw: string): string {
-  return collapseRepeats(raw.replace(/\s+/g, ' ').trim());
+  return collapseRepeats(dropFillers(raw.replace(/\s+/g, ' ').trim()));
 }
 
 /**

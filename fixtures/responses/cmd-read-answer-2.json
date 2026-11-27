@@ -1,11 +1,11 @@
 {
  "id": "cmd-read-answer-2",
  "transcript": "Read the answer.",
- "ms": 232,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:18.794Z",
+ "ms": 278,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:11.680Z",
  "raw": {
-  "request_id": "20261127_0e9cf9d4-00d3-4b9c-82b2-8b00025a03f8",
+  "request_id": "20261127_06c89d9e-d8c1-4b9f-bcb0-fbbec42294dd",
   "transcript": "Read the answer.",
   "language_code": "en-IN"
  }

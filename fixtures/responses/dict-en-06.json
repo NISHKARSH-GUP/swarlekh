@@ -1,11 +1,11 @@
 {
  "id": "dict-en-06",
  "transcript": "The mitochondria is known as the powerhouse of the cell.",
- "ms": 307,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:32.259Z",
+ "ms": 270,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:23.990Z",
  "raw": {
-  "request_id": "20261127_6a97e022-c202-421b-a69d-f51767578be3",
+  "request_id": "20261127_fe2ebf84-e403-462e-8e61-a4adf04ddbd3",
   "transcript": "The mitochondria is known as the powerhouse of the cell.",
   "language_code": "en-IN"
  }

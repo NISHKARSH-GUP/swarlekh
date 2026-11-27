@@ -1,11 +1,11 @@
 {
  "id": "cmd-cancel-1",
  "transcript": "Cancel.",
- "ms": 157,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:25.621Z",
+ "ms": 311,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:18.387Z",
  "raw": {
-  "request_id": "20261127_bebeb819-45e9-40c2-b438-5d10e0b63362",
+  "request_id": "20261127_2f23b6c5-882a-4302-841d-36c452be71f8",
   "transcript": "Cancel.",
   "language_code": "en-IN"
  }

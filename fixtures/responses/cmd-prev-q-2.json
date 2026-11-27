@@ -1,11 +1,11 @@
 {
  "id": "cmd-prev-q-2",
  "transcript": "Go back.",
- "ms": 214,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:21.332Z",
+ "ms": 184,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:14.326Z",
  "raw": {
-  "request_id": "20261127_531ad18a-4406-47f2-b792-dab076a4d673",
+  "request_id": "20261127_9f1ecaf0-0566-438a-82ec-70585c5d1f6c",
   "transcript": "Go back.",
   "language_code": "en-IN"
  }

@@ -1,11 +1,11 @@
 {
  "id": "cmd-next-q-2",
  "transcript": "Go to the next question.",
- "ms": 562,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:20.851Z",
+ "ms": 242,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:13.883Z",
  "raw": {
-  "request_id": "20261127_13367c52-2984-4295-97a4-3c65d2c1288e",
+  "request_id": "20261127_79381d83-85a0-429e-bdd6-5e1fd012bfc1",
   "transcript": "Go to the next question.",
   "language_code": "en-IN"
  }

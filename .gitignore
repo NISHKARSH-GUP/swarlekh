@@ -13,3 +13,8 @@ playwright-report
 CLAUDE.md
 CLAUDE.local.md
 .vscode/
+
+# Golden-set voice recordings stay local unless the speaker agrees to publish
+fixtures/audio/*.wav
+fixtures/audio/*.source
+fixtures/audio/.tmp*

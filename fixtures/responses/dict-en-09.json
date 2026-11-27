@@ -1,11 +1,11 @@
 {
  "id": "dict-en-09",
  "transcript": "Light travels much faster than sound.",
- "ms": 288,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:33.233Z",
+ "ms": 267,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:24.747Z",
  "raw": {
-  "request_id": "20261127_25bcffbf-039c-4da8-aaa9-cf0f54894542",
+  "request_id": "20261127_daf46b77-fe98-42e6-8071-be1da88e1d90",
   "transcript": "Light travels much faster than sound.",
   "language_code": "en-IN"
  }

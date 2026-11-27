@@ -64,7 +64,7 @@ const TEMPLATES: Template[] = [
   ...T('new_paragraph', 'new paragraph', 'next paragraph', 'paragraph'),
   ...T('new_point', 'new point', 'next point', 'new bullet', 'point'),
   ...T('undo', 'undo', 'undo that', 'undo it'),
-  ...T('redo', 'redo', 'redo that', 'redo it'),
+  ...T('redo', 'redo', 'redo that', 'redo it', 'put it back', 'put that back', 'bring it back'),
   ...T('time_left', 'time left', 'how much time', 'how much time is left', 'how much time left', 'what is the time left', 'time'),
   ...T('word_count', 'word count', 'how many words', 'count words', 'words'),
   ...T('unanswered', 'which questions are unanswered', 'unanswered questions', 'unanswered', 'which are unanswered', 'what is left'),
@@ -93,7 +93,7 @@ const SOUNDALIKES: Record<string, string> = {
   after: 'after', aftr: 'after', last: 'last', lust: 'last', lost: 'last',
   my: 'my', mai: 'my', ma: 'my',
   hell: 'help', helped: 'help', 'help.': 'help',
-  spel: 'spell', spells: 'spell', spill: 'spell',
+  spel: 'spell', spells: 'spell', spill: 'spell', spelled: 'spell', spelt: 'spell',
 };
 
 /** Words that may surround a command without changing it. */
@@ -241,6 +241,6 @@ export const COMMAND_KEYTERMS: string[] = [
   'scratch that', 'read sentence', 'read my answer', 'read the last sentence', 'read from sentence',
   'read that back', 'spell', 'delete sentence', 'delete the last sentence', 'replace', 'with',
   'add after sentence', 'new paragraph', 'new point', 'undo', 'redo', 'next question',
-  'previous question', 'go to question', 'repeat the question', 'time left', 'word count',
+  'put it back', 'previous question', 'go to question', 'repeat the question', 'time left', 'word count',
   'unanswered', 'submit', 'confirm', 'cancel', 'help', 'what can I say',
 ];

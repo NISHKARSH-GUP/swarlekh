@@ -35,11 +35,15 @@ function words(s: string): string[] {
     .toLowerCase()
     .replace(/\[pause\]/g, ' ')
     .replace(/[’'`]/g, '')
+    .replace(/(\p{L})-(\p{L})/gu, '$1$2') // by-product = byproduct
     .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
     .split(/\s+/)
     .filter(Boolean)
-    .map((w) => NUM[w] ?? w);
+    .map((w) => NUM[w] ?? SPELLING[w] ?? w);
 }
+
+/** Spelling variants are not recognition errors. */
+const SPELLING: Record<string, string> = { kilometres: 'kilometers', kilometre: 'kilometer', metres: 'meters', metre: 'meter', colour: 'color', centre: 'center', fibre: 'fiber', litre: 'liter', litres: 'liters' };
 
 export function wordErrors(ref: string, hyp: string): { errors: number; words: number } {
   const r = words(ref), h = words(hyp);

@@ -1,11 +1,11 @@
 {
  "id": "cmd-add-after-1",
  "transcript": "Add after sentence 1.",
- "ms": 250,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:27.903Z",
+ "ms": 227,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:20.702Z",
  "raw": {
-  "request_id": "20261127_ecaf6f0f-8a4d-46ad-9668-b7d98d7426f6",
+  "request_id": "20261127_873fd2a2-788b-4f7d-a232-b630d4afb2a6",
   "transcript": "Add after sentence 1.",
   "language_code": "en-IN"
  }

@@ -1,12 +1,12 @@
 {
  "id": "cmd-replace-2",
- "transcript": "Replace leaves with leap.",
- "ms": 414,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:31:42.475Z",
+ "transcript": "Replace leaves with leaf.",
+ "ms": 250,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:21.849Z",
  "raw": {
-  "request_id": "20261127_4e8e63d9-ae86-44c0-a69e-eee731c4b270",
-  "transcript": "Replace leaves with leap.",
+  "request_id": "20261127_87e756c2-675a-4e50-808c-255e19af1d1b",
+  "transcript": "Replace leaves with leaf.",
   "language_code": "en-IN"
  }
 }

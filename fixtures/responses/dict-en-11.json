@@ -1,11 +1,11 @@
 {
  "id": "dict-en-11",
  "transcript": "The speed of light is about 300000 kilometers per second.",
- "ms": 329,
- "source": "synthetic",
- "recordedAt": "2026-11-27T16:30:33.862Z",
+ "ms": 1654,
+ "source": "human",
+ "recordedAt": "2026-11-27T16:56:26.652Z",
  "raw": {
-  "request_id": "20261127_def712bb-45b3-4a78-a573-a3ad5a5c82b9",
+  "request_id": "20261127_d187b794-6f82-4aab-a5d0-2baa6cc9acc4",
   "transcript": "The speed of light is about 300000 kilometers per second.",
   "language_code": "en-IN"
  }
