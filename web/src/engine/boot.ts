@@ -7,18 +7,21 @@ import { SarvamStt, MockStt, type SttProvider } from '../speech/stt';
 import { SarvamTts, BrowserTts, SilentTts, PrerecordedTts, type TtsProvider } from '../speech/tts';
 import { MicCapture } from '../speech/capture';
 import { BrowserLiveStt } from '../speech/browser-stt';
+import { getBrowserKey } from '../speech/browser-key';
 
 export interface Health {
   ok: boolean;
   sarvam: boolean;
 }
 
+/** `sarvam` is true when speech can use Sarvam: a key on the server, or the visitor's own key in this tab. */
 export async function getHealth(): Promise<Health> {
+  const own = Boolean(getBrowserKey());
   try {
-    const r = await fetch('/api/health');
-    return await r.json();
+    const r = (await (await fetch('/api/health')).json()) as Health;
+    return { ...r, sarvam: r.sarvam || own };
   } catch {
-    return { ok: false, sarvam: false };
+    return { ok: false, sarvam: own };
   }
 }
 

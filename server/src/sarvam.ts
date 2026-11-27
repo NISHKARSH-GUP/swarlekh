@@ -7,6 +7,11 @@ const envKey = (): string | undefined => {
   const k = process.env.SARVAM_API_KEY?.trim();
   return k && !k.startsWith('your-') ? k : undefined;
 };
+/** A visitor's own key sent with one request (kept in their browser tab only). Never stored or logged. */
+export const requestKey = (header: unknown): string | undefined => {
+  const k = typeof header === 'string' ? header.trim() : '';
+  return /^[\w-]{16,200}$/.test(k) ? k : undefined;
+};
 /** A key pasted into the app's Speech key page, kept only on this server (see store.ts). */
 let savedKey: string | undefined;
 export const setSavedKey = (k: string | undefined) => {
@@ -76,9 +81,9 @@ export interface SttResult {
 export async function sarvamStt(
   audio: Buffer,
   mime: string,
-  opts: { languageCode?: string; keyterms?: string[] },
+  opts: { languageCode?: string; keyterms?: string[]; key?: string },
 ): Promise<SttResult> {
-  const key = sarvamKey();
+  const key = opts.key ?? sarvamKey();
   if (!key) throw new KeyMissingError();
   const ext = mime.includes('wav') ? 'wav' : mime.includes('ogg') ? 'ogg' : mime.includes('mp4') ? 'm4a' : 'webm';
   const form = new FormData();

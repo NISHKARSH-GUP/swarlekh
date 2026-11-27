@@ -3,7 +3,7 @@ import multer from 'multer';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { sarvamKey, sarvamStt, sarvamTts, KeyMissingError, setSavedKey, keySource, keyHint, hasEnvKey } from './sarvam';
+import { sarvamKey, sarvamStt, sarvamTts, KeyMissingError, setSavedKey, keySource, keyHint, hasEnvKey, requestKey } from './sarvam';
 import * as store from './store';
 import type { Paper, SessionState } from '../../shared/types';
 
@@ -50,6 +50,27 @@ app.post(
     res.json({ sarvam: true, source: keySource(), hint: keyHint() });
   }),
 );
+// Check a visitor's own key before their browser keeps it. One tiny Sarvam call; the key is not stored.
+const checks = new Map<string, number[]>();
+app.post(
+  '/api/settings/check-key',
+  wrap(async (req, res) => {
+    const ip = req.ip ?? 'x';
+    const recent = (checks.get(ip) ?? []).filter((t) => Date.now() - t < 60000);
+    if (recent.length >= 10) return res.status(429).json({ error: 'slow_down', message: 'Too many checks. Wait a minute and try again.' });
+    checks.set(ip, [...recent, Date.now()]);
+    const key = requestKey(req.body?.key);
+    if (!key) return res.status(400).json({ error: 'format', message: 'That does not look like a Sarvam API key.' });
+    try {
+      await sarvamTts('Ok.', 'en-IN', 1, key);
+    } catch (e) {
+      const st = (e as { status?: number }).status;
+      return res.status(400).json({ error: 'rejected', message: st === 403 || st === 401 ? 'Sarvam rejected this key.' : 'Could not check the key with Sarvam. Try again.' });
+    }
+    res.json({ ok: true });
+  }),
+);
+
 app.delete(
   '/api/settings/key',
   wrap(async (req, res) => {
@@ -78,6 +99,7 @@ app.post(
     const r = await sarvamStt(req.file.buffer, req.file.mimetype || 'audio/wav', {
       languageCode: req.body.language || undefined,
       keyterms,
+      key: requestKey(req.headers['x-sarvam-key']), // the visitor's own key, used for this request only
     });
     res.json({ text: r.transcript, languageCode: r.languageCode, ms: r.ms, raw: r.raw });
   }),
@@ -88,7 +110,7 @@ app.post(
   wrap(async (req, res) => {
     const { text, language = 'en-IN', pace = 1 } = req.body ?? {};
     if (!text || typeof text !== 'string') return res.status(400).json({ error: 'no_text' });
-    const audio = await sarvamTts(text, language, Number(pace) || 1);
+    const audio = await sarvamTts(text, language, Number(pace) || 1, requestKey(req.headers['x-sarvam-key']));
     res.type('audio/mpeg').send(audio);
   }),
 );
@@ -179,8 +201,11 @@ if (webDir) {
   });
 }
 
-app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
+app.use((err: Error & { status?: number }, req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof KeyMissingError) return res.status(503).json({ error: 'key_not_set', message: 'Sarvam key not set' });
+  if ((err.status === 401 || err.status === 403) && requestKey(req.headers['x-sarvam-key'])) {
+    return res.status(401).json({ error: 'key_rejected', message: 'Sarvam rejected the key saved in this browser.' });
+  }
   const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
   console.error('[error]', err.message);
   res.status(status === 403 || status === 401 ? 502 : status).json({ error: 'upstream', message: err.message });

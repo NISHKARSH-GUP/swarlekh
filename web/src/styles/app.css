@@ -315,3 +315,6 @@ section + section { margin-top: 48px; }
   .hf-pill { font-size: 16px; padding: 7px 16px; }
   .hf-cmd { font-size: 16px; max-width: 360px; padding: 12px 16px; }
 }
+.key-block { border-top: 1px solid var(--rule); padding-top: 24px; margin-top: 32px; }
+.key-block h2 { font-size: 24px; }
+.tab-key { margin: 0; align-self: center; }

@@ -504,7 +504,11 @@ export class Engine {
       this.inCommand = false;
       this.emit();
       await this.say(
-        e instanceof KeyNotSetError ? 'Speech recognition key is not set.' : 'I could not reach speech recognition. Try again.',
+        e instanceof KeyNotSetError
+          ? e.message === 'key_rejected'
+            ? 'Sarvam rejected the key saved in this browser. Check it on the Speech key page.'
+            : 'Speech recognition key is not set.'
+          : 'I could not reach speech recognition. Try again.',
         'error',
       );
       return;

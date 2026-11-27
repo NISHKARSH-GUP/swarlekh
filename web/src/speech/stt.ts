@@ -1,5 +1,6 @@
 // Speech-to-text providers behind one interface.
 import type { LanguageCode } from '../../../shared/types';
+import { keyHeaders } from './browser-key';
 
 export interface SttRequest {
   kind: 'command' | 'dictation';
@@ -29,11 +30,12 @@ export class SarvamStt implements SttProvider {
     fd.append('keyterms', JSON.stringify(req.keyterms));
     let res: Response;
     try {
-      res = await fetch('/api/stt', { method: 'POST', body: fd });
+      res = await fetch('/api/stt', { method: 'POST', body: fd, headers: keyHeaders() });
     } catch (e) {
       throw new NetworkError(String(e));
     }
     if (res.status === 503) throw new KeyNotSetError('key_not_set');
+    if (res.status === 401) throw new KeyNotSetError('key_rejected');
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       throw new NetworkError(body.message || `STT ${res.status}`);

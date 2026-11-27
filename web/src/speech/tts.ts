@@ -1,5 +1,6 @@
 // Text-to-speech: Sarvam when the key is set, browser speechSynthesis otherwise, captions always.
 import type { LanguageCode } from '../../../shared/types';
+import { keyHeaders } from './browser-key';
 
 export interface TtsProvider {
   name: 'sarvam' | 'browser' | 'silent';
@@ -91,7 +92,7 @@ export class SarvamTts implements TtsProvider {
     if (hit) return hit;
     const p = fetch('/api/tts', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...keyHeaders() },
       body: JSON.stringify({ text, language: lang, pace }),
     }).then(async (res) => {
       if (!res.ok) throw new Error(`tts ${res.status}`);

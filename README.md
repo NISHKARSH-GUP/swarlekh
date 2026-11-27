@@ -29,10 +29,11 @@ Open http://localhost:3000. It starts with no `.env` file and no API keys. To se
 
 ### Speech key (optional)
 
-Voice input and the Sarvam voice need your own [Sarvam AI](https://dashboard.sarvam.ai) API key. This repository contains no key. You can add yours in either of two ways:
+Voice input and the Sarvam voice need a [Sarvam AI](https://dashboard.sarvam.ai) API key. Speech is billed to that key's account. This repository contains no key. There are three ways to add one:
 
-- **In the app:** open http://localhost:3000/settings, paste the key and press **Check and save**. It takes effect at once, with no restart. The key goes to the Swarlekh server on your own computer, which tests it with one short Sarvam request. It is then saved in that server's data volume (`data/settings.json`, readable only by the server's user). The page shows only the last four characters. The key can be set or removed only from the computer running Swarlekh (`localhost`). Set `ALLOW_REMOTE_SETTINGS=1` to change this.
-- **In `.env`:** a key pasted in the app is used in preference to this one. Removing the pasted key goes back to it.
+- **In your browser tab (works on a hosted copy too):** open `/settings` and use **Use your own key in this tab**. The key is checked with one short Sarvam request and kept only in that tab's session storage. The browser deletes it when the tab closes. It is sent with each speech request to the Swarlekh server, which passes it to Sarvam for that request only and neither stores nor logs it. Each visitor's speech uses their own account.
+- **Saved on your own server:** open http://localhost:3000/settings, paste the key under **Or save a key on this computer's server** and press **Check and save on server**. It takes effect at once, with no restart. The key goes to the Swarlekh server on your own computer, which tests it with one short Sarvam request. It is then saved in that server's data volume (`data/settings.json`, readable only by the server's user). The page shows only the last four characters. The key can be set or removed only from the computer running Swarlekh (`localhost`). Set `ALLOW_REMOTE_SETTINGS=1` to change this.
+- **In `.env`:** if more than one key is set, Swarlekh uses the key in the tab first, then the key saved on the server, then `.env`.
 
   ```sh
   cp .env.example .env      # then set SARVAM_API_KEY=...
