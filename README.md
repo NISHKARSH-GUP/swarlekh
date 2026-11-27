@@ -31,8 +31,8 @@ Open http://localhost:3000. It starts with no `.env` file and no API keys. To se
 
 Voice input and the Sarvam voice need your own [Sarvam AI](https://dashboard.sarvam.ai) API key. This repository contains no key. You can add yours in either of two ways:
 
-- **In the app:** open http://localhost:3000/settings, paste the key and press **Check and save**. The key goes to the Swarlekh server on your own computer, which tests it with one short Sarvam request. It is then saved in that server's data volume (`data/settings.json`, readable only by the server's user). The page shows only the last four characters. The key can be set or removed only from the computer running Swarlekh (`localhost`). Set `ALLOW_REMOTE_SETTINGS=1` to change this.
-- **In `.env`:** a key here takes priority over a saved one.
+- **In the app:** open http://localhost:3000/settings, paste the key and press **Check and save**. It takes effect at once, with no restart. The key goes to the Swarlekh server on your own computer, which tests it with one short Sarvam request. It is then saved in that server's data volume (`data/settings.json`, readable only by the server's user). The page shows only the last four characters. The key can be set or removed only from the computer running Swarlekh (`localhost`). Set `ALLOW_REMOTE_SETTINGS=1` to change this.
+- **In `.env`:** a key pasted in the app is used in preference to this one. Removing the pasted key goes back to it.
 
   ```sh
   cp .env.example .env      # then set SARVAM_API_KEY=...

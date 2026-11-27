@@ -12,9 +12,10 @@ let savedKey: string | undefined;
 export const setSavedKey = (k: string | undefined) => {
   savedKey = k?.trim() || undefined;
 };
-/** The .env key wins; otherwise the key saved through the app. */
-export const sarvamKey = (): string | undefined => envKey() ?? savedKey;
-export const keySource = (): 'env' | 'saved' | null => (envKey() ? 'env' : savedKey ? 'saved' : null);
+/** A key pasted in the app wins (it is the person's latest choice); otherwise the .env key. No restart needed. */
+export const sarvamKey = (): string | undefined => savedKey ?? envKey();
+export const keySource = (): 'env' | 'saved' | null => (savedKey ? 'saved' : envKey() ? 'env' : null);
+export const hasEnvKey = () => Boolean(envKey());
 export const keyHint = (): string | null => {
   const k = sarvamKey();
   return k ? `…${k.slice(-4)}` : null;
@@ -107,16 +108,39 @@ export async function sarvamStt(
   };
 }
 
+/**
+ * Voices: Bulbul v4-flash with one narration persona where Sarvam has it ("Simran" in English and Hindi),
+ * and a native narrator for other languages. Malayalam and Odia have no dedicated voice yet; the English
+ * persona reads them (checked 27 Nov 2026). Override with SARVAM_TTS_MODEL / SARVAM_TTS_SPEAKER.
+ */
+const TTS_MODEL = process.env.SARVAM_TTS_MODEL || 'bulbul:v4-flash';
+const VOICES: Record<string, string> = {
+  'en-IN': 'simran_en_narration',
+  'hi-IN': 'simran_hi_narration',
+  'bn-IN': 'roopa_bn_conversational',
+  'gu-IN': 'pooja_gu_conversational',
+  'kn-IN': 'suchitra_kn_narration',
+  'ml-IN': 'simran_en_narration',
+  'mr-IN': 'ritu_mr_narration',
+  'od-IN': 'simran_en_narration',
+  'pa-IN': 'harpreet_pa_narration',
+  'ta-IN': 'gokul_ta_narration',
+  'te-IN': 'kavitha_te_narration',
+};
+export const ttsVoice = (languageCode: string) =>
+  process.env.SARVAM_TTS_SPEAKER || (TTS_MODEL === 'bulbul:v4-flash' ? VOICES[languageCode] ?? VOICES['en-IN'] : 'shubh');
+export const TTS_VOICE_ID = `${TTS_MODEL}:${ttsVoice('en-IN')}`;
+
 export async function sarvamTts(text: string, languageCode: string, pace = 1, keyOverride?: string): Promise<Buffer> {
   const key = keyOverride ?? sarvamKey();
   if (!key) throw new KeyMissingError();
   const payload = JSON.stringify({
     text: text.slice(0, 2500),
     language_code: languageCode,
-    model: process.env.SARVAM_TTS_MODEL || 'bulbul:v3',
-    speaker: process.env.SARVAM_TTS_SPEAKER || 'shubh',
+    model: TTS_MODEL,
+    speaker: ttsVoice(languageCode),
     pace: Math.min(2, Math.max(0.5, pace)),
-    speech_sample_rate: 22050,
+    speech_sample_rate: 24000,
     output_audio_codec: 'mp3',
   });
   const raw = await hedged(async (signal) => {

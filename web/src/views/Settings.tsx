@@ -6,6 +6,7 @@ interface KeyState {
   source: 'env' | 'saved' | null;
   hint: string | null;
   canEdit?: boolean;
+  envKey?: boolean;
 }
 
 export function Settings() {
@@ -25,13 +26,14 @@ export function Settings() {
     setBusy(false);
     if (r.ok) {
       setKey('');
-      setMsg({ text: 'Key checked with Sarvam and saved. Voice input and the Sarvam voice are on.', ok: true });
+      setMsg({ text: 'Key checked with Sarvam and saved. It is in use now: open Start writing to try it.', ok: true });
     } else setMsg({ text: body.message || 'Could not save the key.', ok: false });
     void load();
   };
   const remove = async () => {
     const r = await fetch('/api/settings/key', { method: 'DELETE' });
-    setMsg(r.ok ? { text: 'Key removed from this server.', ok: true } : { text: 'Could not remove the key.', ok: false });
+    const b = await r.json().catch(() => ({}));
+    setMsg(r.ok ? { text: b.sarvam ? 'Pasted key removed. Using the key from .env again.' : 'Key removed from this server.', ok: true } : { text: 'Could not remove the key.', ok: false });
     void load();
   };
 
@@ -57,30 +59,29 @@ export function Settings() {
           {!st ? (
             <p>Checking…</p>
           ) : st.sarvam ? (
-            <p role="status"><strong>Key set</strong> ({st.hint}){st.source === 'env' ? ', from the server’s .env file.' : ', saved on this server.'}</p>
+            <p role="status"><strong>Key set</strong> ({st.hint}){st.source === 'env' ? ', from the server’s .env file.' : ', pasted here and saved on this server.'}</p>
           ) : (
             <p role="status"><strong>No key set.</strong> Swarlekh is using typed input and the browser voice.</p>
           )}
         </section>
 
-        {st && st.source === 'env' && <p>To change it, edit <code>SARVAM_API_KEY</code> in <code>.env</code> and restart the server.</p>}
-
-        {st && st.source !== 'env' && st.canEdit === false && (
+        {st && st.canEdit === false && (
           <p role="note">For safety, the key can only be set from the computer running Swarlekh. Open this page at <code>http://localhost:3000/settings</code> on that computer.</p>
         )}
 
         {st && st.canEdit && (
           <form className="form" onSubmit={save}>
-            <label htmlFor="key">{st.source === 'saved' ? 'Replace the key' : 'Paste your Sarvam API key'}</label>
+            <label htmlFor="key">{st.sarvam ? 'Use a different key' : 'Paste your Sarvam API key'}</label>
             <input id="key" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} required aria-describedby="key-help" />
             <p className="hint" id="key-help">
               The key goes once to the Swarlekh server on this computer, which checks it with one short Sarvam request and
-              saves it in its own data folder. It is never sent back to the browser, stored in the repository, or shared.
-              Requests use your Sarvam account.
+              saves it in its own data folder. It works straight away, with no restart. It is never sent back to the
+              browser, stored in the repository, or shared. Requests use your Sarvam account.
+              {st.envKey ? ' A key pasted here is used instead of the one in .env; remove it to go back.' : ''}
             </p>
             <div className="actions">
               <button className="btn primary" type="submit" disabled={busy || !key.trim()}>{busy ? 'Checking with Sarvam…' : 'Check and save'}</button>
-              {st.source === 'saved' && <button className="btn danger-btn" type="button" onClick={() => void remove()}>Remove key</button>}
+              {st.source === 'saved' && <button className="btn danger-btn" type="button" onClick={() => void remove()}>{st.envKey ? 'Remove key (go back to the .env key)' : 'Remove key'}</button>}
             </div>
           </form>
         )}

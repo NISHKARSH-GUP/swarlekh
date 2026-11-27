@@ -15,7 +15,8 @@ test('paste your own key: rejected if invalid, saved and used if valid, never sh
   await page.getByLabel('Paste your Sarvam API key').fill('sk_fake_valid_key_0001');
   await page.getByRole('button', { name: 'Check and save' }).click();
   await expect(page.getByText('Key checked with Sarvam and saved.')).toBeVisible();
-  await expect(page.getByRole('status').first()).toContainText('Key set (…0001), saved on this server.');
+  await expect(page.getByLabel('Use a different key')).toBeVisible(); // can always be changed, no restart
+  await expect(page.getByRole('status').first()).toContainText('Key set (…0001), pasted here and saved on this server.');
   expect((await (await request.get(`${BASE}/api/health`)).json()).sarvam).toBe(true);
   const settings = await (await request.get(`${BASE}/api/settings`)).text();
   expect(settings).not.toContain('sk_fake_valid_key_0001'); // never sent back

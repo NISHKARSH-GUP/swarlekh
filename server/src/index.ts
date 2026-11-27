@@ -3,7 +3,7 @@ import multer from 'multer';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { sarvamKey, sarvamStt, sarvamTts, KeyMissingError, setSavedKey, keySource, keyHint } from './sarvam';
+import { sarvamKey, sarvamStt, sarvamTts, KeyMissingError, setSavedKey, keySource, keyHint, hasEnvKey } from './sarvam';
 import * as store from './store';
 import type { Paper, SessionState } from '../../shared/types';
 
@@ -31,13 +31,12 @@ const isLocal = (req: Request) => {
   return ['localhost', '127.0.0.1', '::1'].includes(host) && originOk;
 };
 app.get('/api/settings', (req, res) => {
-  res.json({ sarvam: Boolean(sarvamKey()), source: keySource(), hint: keyHint(), canEdit: isLocal(req) && keySource() !== 'env' });
+  res.json({ sarvam: Boolean(sarvamKey()), source: keySource(), hint: keyHint(), envKey: hasEnvKey(), canEdit: isLocal(req) });
 });
 app.post(
   '/api/settings/key',
   wrap(async (req, res) => {
     if (!isLocal(req)) return res.status(403).json({ error: 'local_only', message: 'The key can only be set from this computer (localhost).' });
-    if (keySource() === 'env') return res.status(409).json({ error: 'env_key', message: 'A key is set in .env on the server; change it there.' });
     const key = String(req.body?.key ?? '').trim();
     if (!/^[\w-]{16,200}$/.test(key)) return res.status(400).json({ error: 'format', message: 'That does not look like a Sarvam API key.' });
     try {
@@ -57,7 +56,7 @@ app.delete(
     if (!isLocal(req)) return res.status(403).json({ error: 'local_only' });
     await store.writeSettings({});
     setSavedKey(undefined);
-    res.json({ sarvam: Boolean(sarvamKey()), source: keySource(), hint: keyHint() });
+    res.json({ sarvam: Boolean(sarvamKey()), source: keySource(), hint: keyHint(), envKey: hasEnvKey() });
   }),
 );
 

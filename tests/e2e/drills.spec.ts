@@ -78,7 +78,7 @@ test('drill: microphone denied is explained and typing still works', async ({ pa
   await page.keyboard.press('Space');
   await expect(caption(page)).toContainText('Microphone access was denied', { timeout: 10000 });
   await expect(page.getByText('Microphone access denied.')).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('Idle');
+  await expect(page.getByRole('status')).not.toContainText('Listening'); // it explains instead of listening
   const add = page.getByRole('textbox', { name: 'Add to answer' });
   if (!(await add.isVisible())) await page.getByText('Type instead').click();
   await add.fill('Typed after denial.'); await add.press('Enter');

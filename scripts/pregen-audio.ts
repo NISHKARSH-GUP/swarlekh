@@ -5,7 +5,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { sarvamTts } from '../server/src/sarvam';
+import { sarvamTts, TTS_VOICE_ID } from '../server/src/sarvam';
 import { HELP_SHORT, HELP_FULL, TIMER_PHRASES } from '../shared/phrases';
 
 try {
@@ -27,7 +27,8 @@ async function fixedStrings(): Promise<string[]> {
   return [...found].filter((t) => !t.startsWith('Sentence ') && t.length <= 2500);
 }
 
-const id = (text: string) => createHash('sha1').update(`en-IN|${text}`).digest('hex').slice(0, 12);
+// the voice is part of the file name, so changing the voice regenerates every phrase
+const id = (text: string) => createHash('sha1').update(`${TTS_VOICE_ID}|en-IN|${text}`).digest('hex').slice(0, 12);
 
 const phrases = await fixedStrings();
 await fs.mkdir(OUT, { recursive: true });
@@ -44,4 +45,7 @@ for (const text of phrases) {
   manifest[text] = file;
 }
 await fs.writeFile(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 1) + '\n');
+// drop files from an earlier voice
+const keep = new Set([...Object.values(manifest), 'manifest.json']);
+for (const f of await fs.readdir(OUT)) if (!keep.has(f)) await fs.rm(path.join(OUT, f));
 console.log(`\n${phrases.length} phrases in ${OUT}`);

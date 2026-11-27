@@ -213,10 +213,7 @@ export class Engine {
     this.startTicker();
     this.commit();
     const q = this.question;
-    const intro = first
-      ? `Welcome to ${this.paper.title}. You have ${this.paper.durationMin + this.paper.extraTimeMin} minutes. ` +
-        'Press Space to start listening and Space again to stop. Hold C to say a command. Press H for help. '
-      : 'Welcome back. Your answers are restored. ';
+    const intro = this.introText(first);
     await this.say(`${intro}${this.describeQuestion(q.number - 1)}`);
   }
 
@@ -250,10 +247,29 @@ export class Engine {
     this.emit();
   }
 
+  introText(first: boolean) {
+    const mins = this.paper.durationMin + this.paper.extraTimeMin;
+    return first
+      ? `Welcome. This is ${this.paper.title}, and you have ${mins} minutes. ` +
+          'To answer, press Space and speak. Press Space again when you stop. ' +
+          'To give a command, hold C, say it, and let go. Press H at any time for help. '
+      : 'Welcome back. Your answers are just as you left them. ';
+  }
+
   describeQuestion(i: number) {
     const q = this.paper.questions[i];
-    const limit = q.wordLimit ? `, about ${q.wordLimit} words` : '';
-    return `Question ${q.number} of ${this.paper.questions.length}, ${q.marks} mark${q.marks === 1 ? '' : 's'}${limit}. ${q.text}`;
+    const marks = `It carries ${q.marks} mark${q.marks === 1 ? '' : 's'}`;
+    const limit = q.wordLimit ? `, and you should write about ${q.wordLimit} words` : '';
+    return `Question ${q.number} of ${this.paper.questions.length}. ${marks}${limit}. ${q.text}`;
+  }
+
+  /** Ask the voice to prepare what will certainly be said soon: the welcome and every question. */
+  prefetchSpeech() {
+    const t = this.deps.tts;
+    if (!t.prefetch) return;
+    const first = !this.session.startedAt;
+    t.prefetch(this.introText(first) + this.describeQuestion(this.session.currentQuestion), this.speechLang(this.question.text));
+    this.paper.questions.forEach((q, i) => t.prefetch!(this.describeQuestion(i), this.speechLang(q.text)));
   }
 
   // ---------- listening ----------

@@ -95,6 +95,7 @@ export async function bootEngine(opts: { paperId?: string; sessionId?: string; m
   });
   if (saved) engine.started = false;
   if (localNewer) sync.scheduleSession(session); // the server missed the last edits (closed tab, offline)
+  if (health.sarvam && !opts.mock) engine.prefetchSpeech();
   void engine.recoverPending();
   window.addEventListener('online', () => void engine.recoverPending());
   return { engine, health, restored: Boolean(saved) };
