@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { settled } from './settle';
 
 test.describe('@container', () => {
   test('demo runs to the end with no key and no microphone, and catches a recognition error', async ({ page, context }) => {
@@ -27,7 +28,8 @@ test.describe('@container', () => {
     expect(said.some((t) => t.startsWith('Submitted.'))).toBe(true);
     // nothing was saved
     expect(await page.evaluate(() => localStorage.length)).toBe(0);
-    const axe = await new AxeBuilder({ page }).analyze();
+    await settled(page);
+      const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
   });
 });

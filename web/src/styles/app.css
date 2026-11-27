@@ -275,7 +275,8 @@ section + section { margin-top: 48px; }
     transform-box: fill-box; transform-origin: center;
     animation: wf-rise 600ms var(--ease) var(--d, 0ms) both, wf-talk var(--t, 700ms) ease-in-out calc(var(--d, 0ms) + 600ms) infinite alternate;
   }
-  /* live-stream style: the pill breathes in and out, the dot a little deeper on the same beat */
+  /* live-stream style: the pill breathes (colour and a soft glow) and the dot fades deeper on the same beat.
+     The lightest blue still gives the white label 4.8:1, so the text never drops below WCAG AA. */
   .hf-pill { animation: live-fade 1.8s ease-in-out infinite; }
   .hf-dot { animation: dot-blink 1.8s ease-in-out infinite; }
   .hf-sheet del { animation: strike-in 500ms var(--ease) 900ms both; }
@@ -285,7 +286,10 @@ section + section { margin-top: 48px; }
 @keyframes wf-rise { from { transform: scaleY(.2); opacity: .3; } }
 @keyframes wf-talk { 0% { transform: scaleY(1); } 50% { transform: scaleY(.45); } 100% { transform: scaleY(1.15); } }
 @keyframes dot-blink { 50% { opacity: .25; } }
-@keyframes live-fade { 50% { opacity: .55; } }
+@keyframes live-fade {
+  0%, 100% { background-color: var(--accent); box-shadow: 0 0 0 0 rgba(42, 63, 143, 0); }
+  50% { background-color: #5A6EBA; box-shadow: 0 0 0 7px rgba(42, 63, 143, .16); }
+}
 @keyframes strike-in { from { text-decoration-color: transparent; color: var(--ink); } }
 @keyframes word-in { from { opacity: 0; } }
 @keyframes cmd-in { from { opacity: 0; transform: translateY(8px); } }

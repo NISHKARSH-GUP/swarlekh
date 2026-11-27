@@ -1,6 +1,7 @@
 // Keyboard-only pass: every interactive element on every screen is reachable with Tab and shows a visible focus ring.
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { settled } from './settle';
 
 const SCREENS = ['/', '/demo?silent', '/write?new', '/supervisor', '/supervisor/paper/new', '/settings', '/nope'];
 
@@ -29,6 +30,7 @@ test.describe('@container', () => {
       }
       expect(seen.size).toBeGreaterThanOrEqual(Math.min(interactive, 1));
       expect(seen.size, 'every interactive element reachable by Tab').toBeGreaterThanOrEqual(interactive);
+      await settled(page);
       const axe = await new AxeBuilder({ page }).analyze();
       expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
     });

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { settled } from './settle';
 
 // Runs against whatever is on BASE_URL (CI: the docker compose container, no key, no microphone).
 test.describe('@container', () => {
@@ -7,7 +8,8 @@ test.describe('@container', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page).toHaveTitle(/Swarlekh/);
-    const axe = await new AxeBuilder({ page }).analyze();
+    await settled(page);
+      const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
   });
 
@@ -26,7 +28,8 @@ test.describe('@container', () => {
     await page.getByRole('textbox', { name: 'Command' }).fill('delete sentence one');
     await page.getByRole('textbox', { name: 'Command' }).press('Enter');
     await expect(page.getByTestId('caption')).toContainText('Deleted sentence 1');
-    const axe = await new AxeBuilder({ page }).analyze();
+    await settled(page);
+      const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
   });
 
