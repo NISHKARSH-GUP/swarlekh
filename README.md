@@ -25,15 +25,19 @@ Open http://localhost:3000. It starts with no `.env` file and no API keys. To se
 | Scripted demo (no microphone, no key) | `/demo` |
 | Student view | `/write` |
 | Supervisor: papers, sessions, answer sheets | `/supervisor` |
+| Speech key: paste your own Sarvam key | `/settings` |
 
 ### Speech key (optional)
 
-Voice input and the Sarvam voice need a [Sarvam AI](https://www.sarvam.ai) API key:
+Voice input and the Sarvam voice need your own [Sarvam AI](https://dashboard.sarvam.ai) API key. This repository contains no key. You can add yours in either of two ways:
 
-```sh
-cp .env.example .env      # then set SARVAM_API_KEY=...
-docker compose up -d --build --force-recreate
-```
+- **In the app:** open http://localhost:3000/settings, paste the key and press **Check and save**. The key goes to the Swarlekh server on your own computer, which tests it with one short Sarvam request. It is then saved in that server's data volume (`data/settings.json`, readable only by the server's user). The page shows only the last four characters. The key can be set or removed only from the computer running Swarlekh (`localhost`). Set `ALLOW_REMOTE_SETTINGS=1` to change this.
+- **In `.env`:** a key here takes priority over a saved one.
+
+  ```sh
+  cp .env.example .env      # then set SARVAM_API_KEY=...
+  docker compose up -d --build --force-recreate
+  ```
 
 The key stays on the server and never reaches the browser. Without a key, the app falls back in this order:
 
@@ -113,6 +117,11 @@ There is no login in this prototype. Anyone who can reach the server can open `/
   - at least 90% of commands matched
   - zero wrong destructive actions
   - 95th-percentile feedback time under 3 s
+- **Live latency** ([`docs/LATENCY_REPORT.md`](docs/LATENCY_REPORT.md), reproduce with `node scripts/measure-latency.mjs`): measured through real Sarvam.
+  - Command reply 95th percentile 1.8 s.
+  - Capture tick 0.9 s after the pause.
+  - Dictated text 1.6 s.
+  - Sarvam's speed varied between runs. One earlier run had a 19 s worst case for text, and DECISIONS #22 records how the slow tail is handled.
 - **Fault drills** (scripted in [`tests/e2e/drills.spec.ts`](tests/e2e/drills.spec.ts)) cover a network cut mid-dictation, a refresh mid-answer, a denied microphone and a missing key. Each one checks that no audio or text is lost.
 - **Decisions and trade-offs** are in [`docs/DECISIONS.md`](docs/DECISIONS.md). The design system is in [`DESIGN.md`](DESIGN.md).
 

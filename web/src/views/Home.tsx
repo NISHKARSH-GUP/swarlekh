@@ -13,6 +13,7 @@ export function Home() {
           <a href="/demo">Demo</a>
           <a href="/write?new">Try it</a>
           <a href="/supervisor">Supervisor</a>
+          <a href="/settings">Speech key</a>
           <a href={REPO}>Source</a>
         </nav>
       </header>
@@ -41,11 +42,11 @@ export function Home() {
             </li>
             <li>
               <h3>Listen back</h3>
-              <p>Hold <kbd className="keycap">{KEYS.holdCommand.label}</kbd> and say “read sentence 3” or “read my answer”. Every change is spoken back, so the screen is never needed.</p>
+              <p>Hold <kbd className="keycap">{KEYS.holdCommand.label}</kbd>, say “read sentence 3” or “read my answer”, and let go. Swarlekh reads it aloud.</p>
             </li>
             <li>
               <h3>Correct</h3>
-              <p>“Scratch that”, “delete sentence 2”, “replace son with sun”, “undo”. Fixed commands only. Undo always works.</p>
+              <p>Say “scratch that”, “delete sentence 2”, “replace son with sun” or “undo”. Only these fixed commands change the answer. Each change is spoken back and can be undone.</p>
             </li>
           </ol>
         </section>
@@ -74,28 +75,33 @@ export function Home() {
           <h2 id="safe-h">Built to be exam-safe</h2>
           <ul className="facts">
             <li><strong>No language model in the answer path.</strong> Text is recorded, read back, and changed only by fixed commands.</li>
-            <li><strong>Audio is saved before it is transcribed.</strong> A dropped connection or a refresh loses nothing; work resumes where it stopped.</li>
+            <li><strong>Audio is saved before it is transcribed.</strong> In our fault drills, cutting the network mid-answer and refreshing the page lost no audio or text, and work resumed where it stopped.</li>
             <li><strong>Every sentence keeps its recording.</strong> A supervisor can play the audio behind any line of the answer sheet.</li>
             <li><strong>Self-hostable.</strong> One <code>docker compose up</code> runs everything; speech goes through your own server and key.</li>
           </ul>
         </section>
 
         <section className="band" aria-labelledby="measured-h">
-          <h2 id="measured-h">Measured, not claimed</h2>
-          <p className="meta">Our own test set: one speaker, 78 recorded clips (53 commands, 15 English and 10 Hindi dictation sentences). <a href={`${REPO}/blob/main/docs/GOLDEN_REPORT.md`}>Full report</a>.</p>
+          <h2 id="measured-h">Test results</h2>
+          <p className="meta">
+            Recognition: our own test set of 78 recorded clips from one speaker (53 commands, 15 English and 10 Hindi dictation sentences). <a href={`${REPO}/blob/main/docs/GOLDEN_REPORT.md`}>Report</a>.
+            Speed: live sessions through Sarvam on 27 Nov 2026, with 30 spoken commands and 16 dictated pieces. <a href={`${REPO}/blob/main/docs/LATENCY_REPORT.md`}>Report</a>.
+          </p>
           <dl className="stats-grid">
             <div><dt>Commands understood</dt><dd>52 of 53</dd></div>
             <div><dt>Wrong destructive actions</dt><dd>0</dd></div>
-            <div><dt>Recognition time, 95th percentile</dt><dd>417 ms</dd></div>
+            <div><dt>Spoken reply to a command, 95th percentile</dt><dd>1.8 s</dd></div>
+            <div><dt>Dictated text on screen, 95th percentile</dt><dd>1.6 s</dd></div>
           </dl>
         </section>
 
         <section className="band" aria-labelledby="limits-h">
           <h2 id="limits-h">Honest limits</h2>
           <ul className="facts">
-            <li>Voice input needs a Sarvam API key and an internet connection. Without one, answers can be typed and read back by the browser voice.</li>
+            <li>Voice input needs your own Sarvam API key (paste it on the <a href="/settings">Speech key</a> page) and an internet connection. Without one, answers can be typed and read back by the browser voice.</li>
             <li>English and Hindi are tested. Nine more languages are available but not yet tested.</li>
             <li>Commands are recognised in English. Replace and spell work in English answers only.</li>
+            <li>Speed depends on Sarvam. In one of three live runs, one dictated piece took 19 seconds to appear. Its audio was already saved, and the student heard the capture sound at the pause as usual.</li>
             <li>Tested so far with one speaker. “Redo” is often heard as “undo”, so “put it back” also works.</li>
             <li>No login: anyone who can reach the server can open the supervisor pages. Not for maths or diagrams.</li>
           </ul>
@@ -105,7 +111,7 @@ export function Home() {
           <h2 id="prior-h">Prior work</h2>
           <p>
             Madras Christian College’s in-house “Voice Chat Scribe”, SARA AI, and older prototypes limited to multiple-choice answers.
-            Swarlekh differs in three ways: long descriptive answers, real eyes-free editing, and it can be self-hosted.
+            Swarlekh is built for long descriptive answers, lets the student edit them by voice without the screen, and can be self-hosted.
           </p>
         </section>
       </main>

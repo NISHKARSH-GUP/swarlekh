@@ -7,7 +7,6 @@ export default defineConfig({
   timeout: 60000,
   workers: 1, // tests share one scripted fake recogniser
   fullyParallel: false,
-  retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: process.env.BASE_URL || 'http://localhost:3100',
@@ -15,7 +14,7 @@ export default defineConfig({
       args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, '--autoplay-policy=no-user-gesture-required'],
     },
     permissions: ['microphone'],
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
   },
   webServer: process.env.BASE_URL ? undefined : [
     {
@@ -30,7 +29,7 @@ export default defineConfig({
     {
       command: 'node dist/server/index.js',
       port: 3101, // no key: fallback drills
-      env: { PORT: '3101', SARVAM_API_KEY: '', DATA_DIR: 'test-results/data-nokey' },
+      env: { PORT: '3101', SARVAM_API_KEY: '', SARVAM_BASE_URL: 'http://localhost:3999', DATA_DIR: 'test-results/data-nokey' },
       reuseExistingServer: false,
     },
     {

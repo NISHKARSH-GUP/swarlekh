@@ -225,3 +225,7 @@ section + section { margin-top: 48px; }
   .band.two, .steps { grid-template-columns: 1fr; gap: 32px; }
   .home, .home-nav { padding-left: 20px; padding-right: 20px; }
 }
+
+.err-text { color: var(--danger); font-weight: 600; }
+.err-text::before { content: 'Problem: '; }
+.key-status { margin: 24px 0; }

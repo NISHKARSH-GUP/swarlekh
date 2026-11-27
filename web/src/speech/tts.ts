@@ -55,6 +55,7 @@ export class SilentTts implements TtsProvider {
 
 export class SarvamTts implements TtsProvider {
   name = 'sarvam' as const;
+  static DEADLINE_MS = 2500;
   private audio: HTMLAudioElement | null = null;
   private finish?: () => void;
   private cache = new Map<string, string>();
@@ -79,10 +80,18 @@ export class SarvamTts implements TtsProvider {
   private gen = 0;
   async speak(text: string, lang: LanguageCode, pace: number, onStart?: () => void) {
     const my = ++this.gen;
-    let url: string;
+    let url: string | null;
     try {
-      url = await this.fetchUrl(text, lang, pace);
+      // Feedback must not wait on a slow voice: after the deadline this reply uses the browser voice,
+      // while the Sarvam audio still lands in the cache for next time.
+      const fetching = this.fetchUrl(text, lang, pace);
+      fetching.catch(() => undefined);
+      url = await Promise.race([fetching, new Promise<null>((r) => setTimeout(() => r(null), SarvamTts.DEADLINE_MS))]);
     } catch {
+      url = null;
+    }
+    if (url === null) {
+      if (my !== this.gen) return;
       return this.fallback.speak(text, lang, pace, onStart);
     }
     if (my !== this.gen) return; // stopped while fetching

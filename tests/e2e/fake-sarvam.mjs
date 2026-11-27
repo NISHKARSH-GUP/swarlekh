@@ -15,7 +15,8 @@ http.createServer((req, res) => {
   req.on('data', (c) => chunks.push(c));
   req.on('end', () => {
     if (req.url === '/__reset') { d = 0; c = 0; return res.end('ok'); }
-    if (req.headers['api-subscription-key'] !== 'test-key') { res.writeHead(403); return res.end('{}'); }
+    const VALID = ['test-key', 'sk_fake_valid_key_0001'];
+    if (!VALID.includes(req.headers['api-subscription-key'])) { res.writeHead(403); return res.end('{"error":{"message":"invalid key"}}'); }
     res.setHeader('content-type', 'application/json');
     if (req.url === '/speech-to-text') {
       const body = Buffer.concat(chunks).toString('latin1');

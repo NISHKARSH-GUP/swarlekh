@@ -3,7 +3,7 @@ import multer from 'multer';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { sarvamKey, sarvamStt, sarvamTts, KeyMissingError } from './sarvam';
+import { sarvamKey, sarvamStt, sarvamTts, KeyMissingError, setSavedKey, keySource, keyHint } from './sarvam';
 import * as store from './store';
 import type { Paper, SessionState } from '../../shared/types';
 
@@ -19,6 +19,47 @@ app.use(express.json({ limit: '4mb' }));
 
 type H = (req: Request, res: Response) => Promise<unknown>;
 const wrap = (fn: H) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
+
+// ---- Speech key page ----
+// Only from this computer: the Host the browser used must be localhost (also blocks other sites' forms,
+// since cross-site requests to this JSON API need a matching Origin). ALLOW_REMOTE_SETTINGS=1 lifts it.
+const isLocal = (req: Request) => {
+  if (process.env.ALLOW_REMOTE_SETTINGS === '1') return true;
+  const host = (req.headers.host ?? '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+  const origin = req.headers.origin;
+  const originOk = !origin || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin);
+  return ['localhost', '127.0.0.1', '::1'].includes(host) && originOk;
+};
+app.get('/api/settings', (req, res) => {
+  res.json({ sarvam: Boolean(sarvamKey()), source: keySource(), hint: keyHint(), canEdit: isLocal(req) && keySource() !== 'env' });
+});
+app.post(
+  '/api/settings/key',
+  wrap(async (req, res) => {
+    if (!isLocal(req)) return res.status(403).json({ error: 'local_only', message: 'The key can only be set from this computer (localhost).' });
+    if (keySource() === 'env') return res.status(409).json({ error: 'env_key', message: 'A key is set in .env on the server; change it there.' });
+    const key = String(req.body?.key ?? '').trim();
+    if (!/^[\w-]{16,200}$/.test(key)) return res.status(400).json({ error: 'format', message: 'That does not look like a Sarvam API key.' });
+    try {
+      await sarvamTts('Ok.', 'en-IN', 1, key); // one tiny call proves the key works
+    } catch (e) {
+      const st = (e as { status?: number }).status;
+      return res.status(400).json({ error: 'rejected', message: st === 403 || st === 401 ? 'Sarvam rejected this key.' : `Could not check the key with Sarvam (${(e as Error).message}).` });
+    }
+    await store.writeSettings({ sarvamKey: key });
+    setSavedKey(key);
+    res.json({ sarvam: true, source: keySource(), hint: keyHint() });
+  }),
+);
+app.delete(
+  '/api/settings/key',
+  wrap(async (req, res) => {
+    if (!isLocal(req)) return res.status(403).json({ error: 'local_only' });
+    await store.writeSettings({});
+    setSavedKey(undefined);
+    res.json({ sarvam: Boolean(sarvamKey()), source: keySource(), hint: keyHint() });
+  }),
+);
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, sarvam: Boolean(sarvamKey()) });
@@ -131,7 +172,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = [path.resolve(here, '../web'), path.resolve('dist/web')].find((d) => existsSync(path.join(d, 'index.html')));
 if (webDir) {
   app.use(express.static(webDir, { index: false, maxAge: '1h' }));
-  const ROUTES = new Set(['/', '/write', '/supervisor', '/demo']);
+  const ROUTES = new Set(['/', '/write', '/supervisor', '/demo', '/settings']);
   app.get(/.*/, (req, res) => {
     const p = req.path.replace(/\/+$/, '') || '/';
     const known = ROUTES.has(p) || p.startsWith('/supervisor/');
@@ -147,6 +188,7 @@ app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: 
 });
 
 const port = Number(process.env.PORT) || 3000;
+await store.readSettings().then((st) => setSavedKey(st.sarvamKey)).catch(() => undefined);
 app.listen(port, () => {
   console.log(`Swarlekh on http://localhost:${port}  (Sarvam key ${sarvamKey() ? 'set' : 'not set: browser fallback'})`);
 });

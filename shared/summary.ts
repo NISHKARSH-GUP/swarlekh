@@ -39,7 +39,8 @@ export function summarise(paper: Paper, s: SessionState): SessionSummary {
   if (openAt !== null) dictating += end - openAt;
   const totalMs = Math.max(0, end - start);
   const words = paper.questions.reduce((n, q) => n + (s.answers[q.id] ? answerWords(s.answers[q.id]) : 0), 0);
-  const fb = (s.metrics?.feedbackMs ?? []).map((m) => m.ms);
+  // spoken/audible feedback: command replies and the capture tick (text arrival is tracked separately)
+  const fb = (s.metrics?.feedbackMs ?? []).filter((m) => m.kind !== 'piece').map((m) => m.ms);
   return {
     totalMs,
     dictatingMs: dictating,

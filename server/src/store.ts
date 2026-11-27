@@ -69,3 +69,14 @@ export async function readAudio(sid: string, pid: string): Promise<Buffer | null
     return null;
   }
 }
+
+// Settings: the Sarvam key pasted in the app. Stored only on this server, readable only by its user.
+const settingsPath = () => path.join(DATA, 'settings.json');
+export async function readSettings(): Promise<{ sarvamKey?: string }> {
+  return (await readJson<{ sarvamKey?: string }>(settingsPath())) ?? {};
+}
+export async function writeSettings(s: { sarvamKey?: string }) {
+  await fs.mkdir(DATA, { recursive: true });
+  await writeAtomic(settingsPath(), JSON.stringify(s));
+  await fs.chmod(settingsPath(), 0o600).catch(() => undefined);
+}

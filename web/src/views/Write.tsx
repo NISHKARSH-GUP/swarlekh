@@ -159,8 +159,8 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
 
       {!driver && (!ctx.health.sarvam || engine.micError) && (
         <div className="notice" role="note">
-          {!ctx.health.sarvam && engine.recognition === 'browser' && <p><strong>Speech key not set.</strong> Using this browser's own speech recognition instead (no audio is kept). If it does not work, type below.</p>}
-          {!ctx.health.sarvam && engine.recognition === 'typed' && <p><strong>Speech key not set.</strong> Voice input needs a Sarvam key on the server, and this browser's speech recognition is not available. Type your answer below. Read-back uses the browser voice.</p>}
+          {!ctx.health.sarvam && engine.recognition === 'browser' && <p><strong>Speech key not set.</strong> Using this browser's own speech recognition instead (no audio is kept). If it does not work, type below. <a href="/settings">Add your Sarvam key</a> for full voice input.</p>}
+          {!ctx.health.sarvam && engine.recognition === 'typed' && <p><strong>Speech key not set.</strong> Voice input needs a Sarvam key on the server, and this browser's speech recognition is not available. Type your answer below. Read-back uses the browser voice. <a href="/settings">Add your Sarvam key</a>.</p>}
           {engine.micError && <p><strong>Microphone {engine.micError === 'denied' ? 'access denied' : 'not found'}.</strong> Type your answer below.</p>}
         </div>
       )}

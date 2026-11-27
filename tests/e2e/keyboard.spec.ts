@@ -1,7 +1,8 @@
 // Keyboard-only pass: every interactive element on every screen is reachable with Tab and shows a visible focus ring.
 import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 
-const SCREENS = ['/', '/demo?silent', '/write?new', '/supervisor', '/supervisor/paper/new', '/nope'];
+const SCREENS = ['/', '/demo?silent', '/write?new', '/supervisor', '/supervisor/paper/new', '/settings', '/nope'];
 
 test.describe('@container', () => {
   for (const path of SCREENS) {
@@ -19,7 +20,8 @@ test.describe('@container', () => {
           const el = document.activeElement as HTMLElement | null;
           if (!el || el === document.body) return null;
           const cs = getComputedStyle(el);
-          return { key: el.outerHTML.slice(0, 120), ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 };
+          const r = el.getBoundingClientRect();
+          return { key: `${el.outerHTML.slice(0, 120)}@${Math.round(r.top + scrollY)},${Math.round(r.left)}`, ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 };
         });
         if (!info) continue;
         expect(info.ring, `visible focus ring on ${info.key}`).toBe(true);
@@ -27,6 +29,8 @@ test.describe('@container', () => {
       }
       expect(seen.size).toBeGreaterThanOrEqual(Math.min(interactive, 1));
       expect(seen.size, 'every interactive element reachable by Tab').toBeGreaterThanOrEqual(interactive);
+      const axe = await new AxeBuilder({ page }).analyze();
+      expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
     });
   }
 

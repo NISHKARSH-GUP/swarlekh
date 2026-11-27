@@ -84,7 +84,7 @@ export interface SessionState {
   startedAt?: number; // timer start (first intro)
   announced?: string[]; // timer announcements already spoken
   pieceOrder?: string[]; // capture order, for "scratch that"
-  metrics?: { feedbackMs: { kind: 'command' | 'piece'; ms: number }[] };
+  metrics?: { feedbackMs: { kind: 'command' | 'piece' | 'tick'; ms: number }[] };
   language?: LanguageCode; // answer language chosen by the student
   review?: { uncorrectedErrors?: number; note?: string }; // entered by a supervisor after reading the sheet
 }

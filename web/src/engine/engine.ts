@@ -344,11 +344,16 @@ export class Engine {
     this.session.pieces[piece.id] = piece;
     this.pending = [...this.pending, piece];
     this.commit();
-    if (!this.deps.ephemeral) void putAudio({ pieceId: piece.id, sessionId: this.session.id, blob: wav, uploaded: false }).then(() =>
-      this.deps.sync.uploadAudio(this.session.id, piece.id, wav),
-    );
     play('piece');
-    const job = this.transcribeWithRetry(piece, wav);
+    this.session.metrics!.feedbackMs.push({ kind: 'tick', ms: Math.round(performance.now() - endedAt) });
+    // Save first: the browser copy is awaited; one server upload attempt is awaited for up to 2 s
+    // (it keeps retrying in the background if the network is down). Only then transcribe.
+    const saved = this.deps.ephemeral
+      ? Promise.resolve()
+      : putAudio({ pieceId: piece.id, sessionId: this.session.id, blob: wav, uploaded: false }).then(() =>
+          Promise.race([this.deps.sync.uploadAudio(this.session.id, piece.id, wav), new Promise((r) => setTimeout(r, 2000))]),
+        );
+    const job = saved.then(() => this.transcribeWithRetry(piece, wav));
     this.chain = this.chain.then(async () => {
       const text = await job;
       if (text !== null) this.appendTranscript(piece, text);
