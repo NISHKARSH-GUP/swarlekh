@@ -32,6 +32,20 @@ describe('command matcher', () => {
     expect(ok('Spelled photosynthesis.')).toEqual({ type: 'spell', word: 'photosynthesis' });
     expect(ok('Put it back.')).toEqual({ type: 'redo' });
   });
+  it('navigation with everyday verbs (owner testing, 28 Nov)', () => {
+    expect(ok('Change to question 1.')).toEqual({ type: 'goto_question', n: 1 });
+    expect(ok('change to question two')).toEqual({ type: 'goto_question', n: 2 });
+    expect(ok('Switch to question 3.')).toEqual({ type: 'goto_question', n: 3 });
+    expect(ok('move to question to')).toEqual({ type: 'goto_question', n: 2 });
+    expect(ok('Take me to question 2.')).toEqual({ type: 'goto_question', n: 2 });
+    expect(ok('Jump to question number 3.')).toEqual({ type: 'goto_question', n: 3 });
+    expect(ok('Go to the next question.')).toEqual({ type: 'next_question' });
+    expect(ok('Change to the next question.')).toEqual({ type: 'next_question' });
+    expect(ok('Switch to previous question.')).toEqual({ type: 'prev_question' });
+    expect(ok('Next one.')).toEqual({ type: 'next_question' });
+    // "change" still means replace when there is a "with"
+    expect(ok('Change cell with tissue.')).toEqual({ type: 'replace', from: 'cell', to: 'tissue' });
+  });
   it('parses replace with verbatim words', () => {
     expect(ok('Replace mitochondria with nucleus.')).toEqual({ type: 'replace', from: 'mitochondria', to: 'nucleus' });
     expect(ok('replace "their" with "there"')).toEqual({ type: 'replace', from: 'their', to: 'there' });

@@ -46,10 +46,13 @@ interface Template {
 
 const T = (intent: IntentType, ...patterns: string[]): Template[] => patterns.map((pattern) => ({ intent, pattern }));
 
+const NAV_VERBS = ['go to', 'change to', 'switch to', 'move to', 'jump to', 'skip to', 'take me to', 'change', 'switch'];
+
 const TEMPLATES: Template[] = [
-  ...T('next_question', 'next question', 'next', 'go to next question', 'go to the next question'),
-  ...T('prev_question', 'previous question', 'previous', 'go back', 'last question', 'go to previous question', 'go to the previous question'),
-  ...T('goto_question', 'go to question {n}', 'question {n}', 'open question {n}', 'go question {n}'),
+  // navigation accepts the everyday verbs people use: go, change, switch, move, jump, skip, take me
+  ...T('next_question', 'next question', 'next', 'next one', 'move on', 'go forward', ...NAV_VERBS.map((v) => `${v} next question`)),
+  ...T('prev_question', 'previous question', 'previous', 'previous one', 'go back', 'back', 'last question', ...NAV_VERBS.map((v) => `${v} previous question`)),
+  ...T('goto_question', 'question {n}', 'open question {n}', 'show question {n}', 'show me question {n}', 'bring up question {n}', 'go question {n}', ...NAV_VERBS.map((v) => `${v} question {n}`)),
   ...T('repeat_question', 'repeat the question', 'repeat question', 'read the question', 'read question', 'what is the question', 'repeat'),
   ...T('read_answer', 'read my answer', 'read the answer', 'read answer', 'read everything', 'read all', 'read it all'),
   ...T('read_sentence', 'read sentence {n}', 'read sentence number {n}', 'read line {n}'),
