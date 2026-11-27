@@ -19,6 +19,7 @@ test('drill: network cut mid-dictation loses nothing', async ({ page }) => {
   await page.keyboard.press('Space');
   await expect(page.getByText('Saved. Waiting for connection…').first()).toBeVisible({ timeout: 20000 });
   await expect(caption(page)).toContainText('Connection lost', { timeout: 15000 });
+  await expect(page.getByRole('status')).toContainText('Listening'); // shown, not spoken: listening is not interrupted
   // audio is already safe in the browser while offline
   const stored = await page.evaluate(async () => {
     const db: IDBDatabase = await new Promise((res) => { const r = indexedDB.open('swarlekh', 1); r.onsuccess = () => res(r.result); });
@@ -29,6 +30,7 @@ test('drill: network cut mid-dictation loses nothing', async ({ page }) => {
   await expect(page.locator('.sentences li[data-n="2"]')).toBeVisible({ timeout: 30000 });
   await page.keyboard.press('Space');
   await expect(caption(page)).toContainText('Stopped. You added:', { timeout: 20000 });
+  await expect(caption(page)).toContainText('Connection lost', { timeout: 20000 }); // spoken once listening stops
   const texts = await page.locator('.sentences li .text').allTextContents();
   expect(texts.slice(0, 2)).toEqual(['Photosynthesis happens in the leaves.', 'It needs sun light.']);
   // every captured piece reached the server with its audio

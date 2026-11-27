@@ -5,6 +5,8 @@ import { cleanText, wordCount } from '../../../shared/cleanup';
 import { matchCommand, COMMAND_KEYTERMS, normalise, type Intent } from '../../../shared/commands';
 import { readNumber } from '../../../shared/numbers';
 import { questionKeyterms } from '../../../shared/keyterms';
+import { HELP_SHORT, HELP_FULL } from '../../../shared/phrases';
+export { HELP_FULL };
 import {
   appendPiece, removePiece, deleteSentence, replaceText, sentenceText, answerWords, noSuchSentence, newId, History,
 } from '../../../shared/document';
@@ -34,6 +36,8 @@ export interface CaptureLike {
   resumeVad(): Promise<void>;
   startCommand(): Promise<void>;
   stopCommand(): Promise<Blob | null>;
+  /** True while the student is mid-utterance (VAD). Used to hold timer announcements for a gap. */
+  userSpeaking?(): boolean;
 }
 
 export interface EngineDeps {
@@ -52,21 +56,6 @@ export interface EngineDeps {
 }
 
 type Answers = Record<string, Answer>;
-
-const HELP_SHORT =
-  'Press Space to start or stop listening. Hold C and say a command, then let go. ' +
-  'X scratches the last piece. Escape stops me talking. ' +
-  'You can say: read my answer, read sentence 2, scratch that, delete sentence 2, replace a word with another word, ' +
-  'undo, next question, time left, word count, and submit. Say "what can I say" for the full list.';
-
-export const HELP_FULL = [
-  'Navigate: next question, previous question, go to question 2, repeat the question.',
-  'Review: read my answer, read sentence 2, read the last sentence, read from sentence 2, read that back, spell a word.',
-  'Edit: scratch that, delete sentence 2, delete the last sentence, replace one word with another, add after sentence 2, new paragraph, new point, undo, and put it back (redo).',
-  'Status: time left, word count, which questions are unanswered.',
-  'Finish: submit, then confirm or cancel.',
-  'Replace and spell work in English answers only for now.',
-];
 
 export class Engine {
   paper: Paper;
@@ -189,6 +178,19 @@ export class Engine {
     // read Devanagari etc. with the answer language voice; fixed English prompts in English
     return /[^\u0000-ɏ -⁯]/.test(text) ? this.language : 'en-IN';
   }
+  /**
+   * Problems found while listening are not spoken then (speaking pauses recognition and would drop the
+   * student's words). They get an error sound and a caption now, and are spoken when listening stops.
+   */
+  private deferred: string[] = [];
+  notify(text: string) {
+    if (!this.listening) return void this.say(text, 'error');
+    play('error');
+    this.captions = [...this.captions.slice(-5), { id: ++this.captionId, text, kind: 'error' }];
+    if (!this.deferred.includes(text)) this.deferred.push(text);
+    this.emit();
+  }
+
   stopSpeech() {
     this.deps.tts.stop();
     this.speaking = false;
@@ -233,11 +235,14 @@ export class Engine {
       ['5', 5 * 60000, '5 minutes left.'],
       ['1', 60000, '1 minute left.'],
     ];
+    // Speaking pauses recognition, so while listening an announcement waits for a gap in the student's speech.
+    const busy = this.speaking || this.inCommand || (this.listening && this.deps.capture?.userSpeaking?.());
     for (const [id, at, text] of marks) {
-      if (left <= at && left > at - 5000 && total > at && !this.session.announced!.includes(id)) {
+      if (left <= at && left > at - 60000 && total > at && !this.session.announced!.includes(id) && !busy) {
         this.session.announced!.push(id);
         this.commit();
         void this.say(text);
+        break;
       }
     }
     this.emit();
@@ -313,6 +318,11 @@ export class Engine {
       .map((s) => sentenceText(s!));
     this.commit();
     await this.say(added.length ? `Stopped. You added: ${added.join(' ')}` : 'Stopped. Nothing was added.');
+    if (this.deferred.length) {
+      const d = this.deferred.join(' ');
+      this.deferred = [];
+      await this.say(d, 'error');
+    }
   }
 
   /** Called by capture for each piece cut at a pause. Audio is saved before transcription. */
@@ -369,13 +379,13 @@ export class Engine {
         if (e instanceof KeyNotSetError) {
           piece.status = 'failed';
           this.keyMissing = true;
-          void this.say('Speech recognition key is not set. Your audio is saved. Type your answer instead.', 'error');
+          this.notify('Speech recognition key is not set. Your audio is saved. Type your answer instead.');
           return null;
         }
         // network: keep the audio, retry with backoff; never drop the piece
         piece.status = 'failed';
         this.emit();
-        if (attempt === 1) void this.say('Connection lost. Your audio is saved and will be written when the connection returns.', 'error');
+        if (attempt === 1) this.notify('Connection lost. Your audio is saved and will be written when the connection returns.');
         await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** attempt, 10000)));
         piece.status = 'transcribing';
         if (!(e instanceof NetworkError) && attempt > 6) return null;

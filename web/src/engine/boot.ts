@@ -4,7 +4,7 @@ import { newId } from '../../../shared/document';
 import { Engine } from './engine';
 import { loadLocal, CURRENT_KEY, ServerSync } from './persist';
 import { SarvamStt, MockStt, type SttProvider } from '../speech/stt';
-import { SarvamTts, BrowserTts, SilentTts, type TtsProvider } from '../speech/tts';
+import { SarvamTts, BrowserTts, SilentTts, PrerecordedTts, type TtsProvider } from '../speech/tts';
 import { MicCapture } from '../speech/capture';
 import { BrowserLiveStt } from '../speech/browser-stt';
 
@@ -65,7 +65,7 @@ export async function bootEngine(opts: { paperId?: string; sessionId?: string; m
 
   const stt: SttProvider | null = opts.mock ? new MockStt() : health.sarvam ? new SarvamStt() : null;
   const browser: TtsProvider = BrowserTts.available() ? new BrowserTts() : new SilentTts(40);
-  const tts: TtsProvider = opts.mock ? new SilentTts(0) : health.sarvam ? new SarvamTts(browser) : browser;
+  const tts: TtsProvider = opts.mock ? new SilentTts(0) : new PrerecordedTts(health.sarvam ? new SarvamTts(browser) : browser);
 
   const sync = new ServerSync(true);
   let engine!: Engine;
@@ -107,7 +107,7 @@ export async function bootDemo(opts: { silent: boolean }) {
   const paper: Paper = await (await fetch('/api/papers/sample-science')).json();
   const stt = new MockStt();
   const browser: TtsProvider = BrowserTts.available() ? new BrowserTts() : new SilentTts(40);
-  const tts: TtsProvider = opts.silent ? new SilentTts(8) : health.sarvam ? new SarvamTts(browser) : browser;
+  const tts: TtsProvider = opts.silent ? new SilentTts(8) : new PrerecordedTts(health.sarvam ? new SarvamTts(browser) : browser);
   const engine = new Engine({
     paper,
     session: freshSession(paper),

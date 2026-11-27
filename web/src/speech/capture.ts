@@ -67,6 +67,10 @@ export class MicCapture {
     return this.vad;
   }
 
+  userSpeaking() {
+    return this.dictating && this.speechStartedAt > 0;
+  }
+
   /** Start cutting dictation at pauses. */
   async startDictation() {
     const vad = await this.ensureVad();

@@ -107,3 +107,48 @@ export class SarvamTts implements TtsProvider {
     }
   }
 }
+
+/**
+ * Plays pre-generated audio for fixed English phrases (scripts/pregen-audio.ts), so help and common
+ * replies sound the same and start at once, with or without a key. Anything else goes to `inner`.
+ */
+export class PrerecordedTts implements TtsProvider {
+  get name() {
+    return this.inner.name;
+  }
+  private manifest: Record<string, string> = {};
+  private audio: HTMLAudioElement | null = null;
+  private finish?: () => void;
+  constructor(private inner: TtsProvider) {
+    fetch('/audio/phrases/manifest.json')
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((m) => (this.manifest = m))
+      .catch(() => undefined);
+  }
+  has(text: string) {
+    return Boolean(this.manifest[text]);
+  }
+  async speak(text: string, lang: LanguageCode, pace: number, onStart?: () => void) {
+    const file = lang === 'en-IN' && pace === 1 ? this.manifest[text] : undefined;
+    if (!file) return this.inner.speak(text, lang, pace, onStart);
+    const ok = await new Promise<boolean>((resolve) => {
+      const a = new Audio(`/audio/phrases/${file}`);
+      this.audio = a;
+      this.finish = () => resolve(true);
+      a.onplaying = () => onStart?.();
+      a.onended = () => resolve(true);
+      a.onerror = () => resolve(false);
+      a.play().catch(() => resolve(false));
+    });
+    this.audio = null;
+    if (!ok) return this.inner.speak(text, lang, pace, onStart);
+  }
+  stop() {
+    this.inner.stop();
+    if (this.audio) {
+      this.audio.pause();
+      this.audio = null;
+      this.finish?.();
+    }
+  }
+}

@@ -2,8 +2,9 @@
 :root {
   --paper: #F7F4EC; --sheet: #FFFDF8; --ink: #1C1B19; --ink-muted: #55524B; --rule: #D9D3C4;
   --accent: #2A3F8F; --accent-soft: #E4E8F6; --danger: #8E2A1E; --on-accent: #FFFDF8;
-  --font-display: Gambetta, 'Noto Serif', Georgia, 'Times New Roman', serif;
-  --font-body: Satoshi, 'Noto Sans', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-scripts: 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Oriya', 'Noto Sans Gurmukhi', 'Noto Sans Tamil', 'Noto Sans Telugu';
+  --font-display: 'Source Serif 4 Variable', var(--font-scripts), Georgia, serif;
+  --font-body: 'Atkinson Hyperlegible Next', var(--font-scripts), system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --r-sm: 4px; --r-md: 10px;
   --shadow-sheet: 0 1px 0 var(--rule), 0 12px 32px -18px rgba(28, 27, 25, 0.25);

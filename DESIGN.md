@@ -22,12 +22,12 @@ colors:
     danger: "#FF9D8A"
 typography:
   display:
-    fontFamily: "Gambetta, 'Noto Serif', Georgia, serif"
+    fontFamily: "'Source Serif 4', Noto Sans <script>, Georgia, serif"
     weights: [500, 600]
     sizes: { hero: 56px, h1: 40px, h2: 28px }
     lineHeight: 1.15
   body:
-    fontFamily: "Satoshi, 'Noto Sans', 'Noto Sans Devanagari', system-ui, sans-serif"
+    fontFamily: "'Atkinson Hyperlegible Next', Noto Sans <script>, system-ui, sans-serif"
     weights: [400, 500, 700]
     sizes: { answer: 22px, base: 18px, small: 15px }
     lineHeight: 1.6
@@ -76,8 +76,11 @@ every state has a word and an icon. All text pairs meet WCAG AA, and most meet
 AAA. The dark theme follows `prefers-color-scheme` and can be switched by hand.
 
 ## Typography
-- Display type uses Gambetta (Fontshare, ITF Free Font License, checked before
-  bundling). Answer text and the UI use Satoshi.
+- Display type uses Source Serif 4. Answer text and the UI use Atkinson
+  Hyperlegible Next, which the Braille Institute designed for low-vision
+  readers. Both are SIL OFL 1.1. The Fontshare faces first planned (Gambetta,
+  Satoshi) use the ITF Free Font License, whose redistribution terms for a
+  self-hosted app were not clear, so they were not bundled.
 - Indian scripts fall back to Noto Sans plus the matching Noto Sans <Script>
   family. All fonts are self-hosted with no CDN.
 - Answer text is 22px with a line height of 1.6 and a measure of 68ch.
