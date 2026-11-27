@@ -6,7 +6,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { SAMPLE_PAPER } from '../shared/sample-paper';
-import { collectDemoSpeech } from '../web/src/demo/demo';
+import { collectDemoSpeech, STUDENT_LINES, STUDENT_VOICE } from '../web/src/demo/demo';
 import { speechChunks, chunkLang, clipKey } from '../web/src/speech/tts';
 
 try {
@@ -30,10 +30,15 @@ for (const { text, lang } of said) {
     if (!phrases[k]) needed.set(k, { text: c, lang: l });
   }
 }
+const STUDENT_OUT = path.resolve('web/public/audio/demo-student');
+const studentDone: Record<string, string> = await fs.readFile(path.join(STUDENT_OUT, 'manifest.json'), 'utf8').then(JSON.parse).catch(() => ({}));
+const studentNeeded = [...new Set(STUDENT_LINES)];
 const chars = [...needed.values()].reduce((n, c) => n + c.text.length, 0);
-console.log(`${said.length} spoken lines in the demo → ${needed.size} clips to record, ${chars} characters`);
+const studentChars = studentNeeded.filter((t) => !studentDone[t]).reduce((n, t) => n + t.length, 0);
+console.log(`${said.length} spoken lines in the demo → ${needed.size} clips (${chars} characters); student: ${studentNeeded.length} lines (${studentChars} characters not yet recorded)`);
 if (dry) {
   for (const c of needed.values()) console.log(`  [${c.lang}] ${c.text}`);
+  for (const t of studentNeeded) console.log(`  [student] ${t}`);
   process.exit(0);
 }
 
@@ -56,3 +61,22 @@ await fs.writeFile(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, nul
 const keep = new Set([...Object.values(manifest), 'manifest.json']);
 for (const f of await fs.readdir(OUT)) if (!keep.has(f)) await fs.rm(path.join(OUT, f));
 console.log(`\n${recorded} new clips recorded, ${needed.size} in ${OUT}`);
+
+// the student's lines, in the student's voice (each line whole: they are short)
+await fs.mkdir(STUDENT_OUT, { recursive: true });
+const studentManifest: Record<string, string> = {};
+let s2 = 0;
+for (const text of studentNeeded) {
+  const file = `${createHash('sha1').update(`${STUDENT_VOICE}|${text}`).digest('hex').slice(0, 12)}.mp3`;
+  try {
+    await fs.access(path.join(STUDENT_OUT, file));
+  } catch {
+    await fs.writeFile(path.join(STUDENT_OUT, file), await sarvamTts(text, 'en-IN', 1, undefined, STUDENT_VOICE));
+    s2++;
+  }
+  studentManifest[text] = file;
+}
+await fs.writeFile(path.join(STUDENT_OUT, 'manifest.json'), JSON.stringify(studentManifest, null, 1) + '\n');
+const keep2 = new Set([...Object.values(studentManifest), 'manifest.json']);
+for (const f of await fs.readdir(STUDENT_OUT)) if (!keep2.has(f)) await fs.rm(path.join(STUDENT_OUT, f));
+console.log(`${s2} student clips recorded, ${studentNeeded.length} in ${STUDENT_OUT}`);

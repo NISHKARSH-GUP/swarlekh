@@ -75,7 +75,14 @@ export class DemoDriver {
     private stt: MockStt,
     private pace: { charMs: number; gapMs: number },
     private clock?: (ms: number) => void,
+    /** Plays the student's line in a second voice (pre-recorded). Without it, the driver just waits. */
+    private studentSay?: (text: string) => Promise<void>,
   ) {}
+
+  private async student(text: string) {
+    if (this.studentSay) await this.studentSay(text);
+    else await sleep(Math.max(200, text.length * this.pace.charMs)); // speaking time
+  }
 
   private set(v: Partial<DemoView>) {
     this.view = { ...this.view, ...v };
@@ -115,7 +122,7 @@ export class DemoDriver {
           break;
         case 'dictate': {
           this.set({ student: s.text });
-          await sleep(Math.max(200, s.text.length * this.pace.charMs)); // speaking time
+          await this.student(s.text);
           this.stt.push({ text: s.heardAs ?? s.text, delayMs: Math.min(400, this.pace.gapMs) });
           this.engine.onPiece(new Blob([new Uint8Array(64)], { type: 'audio/wav' }), s.text.length * 60);
           await sleep(this.pace.gapMs);
@@ -127,7 +134,7 @@ export class DemoDriver {
         case 'command': {
           await this.engine.commandDown();
           this.set({ student: `(holding C) ${s.text}` });
-          await sleep(Math.max(200, s.text.length * this.pace.charMs));
+          await this.student(s.text);
           this.stt.push({ text: s.heardAs ?? s.text, delayMs: Math.min(300, this.pace.gapMs) });
           await this.engine.commandUp();
           break;
@@ -148,7 +155,17 @@ export function freshDemoSession(paper: Paper): SessionState {
 }
 
 /** The demo engine, shared by the app and by the script that records the demo's voice. */
-export function createDemo(paper: Paper, tts: TtsProvider, pace: { charMs: number; gapMs: number }) {
+/** Everything the student says in the demo, for recording in the student's voice. */
+export const STUDENT_LINES = DEMO_SCRIPT.flatMap((s) => (s.t === 'dictate' || s.t === 'command' ? [s.text] : []));
+/** The student's voice: a male conversational Sarvam voice, distinct from Swarlekh's narrator. */
+export const STUDENT_VOICE = 'dev_en_conversational';
+
+export function createDemo(
+  paper: Paper,
+  tts: TtsProvider,
+  pace: { charMs: number; gapMs: number },
+  studentSay?: (text: string) => Promise<void>,
+) {
   let clock = DEMO_T0;
   const stt = new MockStt();
   const engine = new Engine({
@@ -161,7 +178,7 @@ export function createDemo(paper: Paper, tts: TtsProvider, pace: { charMs: numbe
     ephemeral: true,
     now: () => clock,
   });
-  const driver = new DemoDriver(engine, stt, pace, (ms) => (clock += ms));
+  const driver = new DemoDriver(engine, stt, pace, (ms) => (clock += ms), studentSay);
   return { engine, stt, driver };
 }
 

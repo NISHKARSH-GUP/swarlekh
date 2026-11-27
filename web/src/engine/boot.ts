@@ -111,6 +111,14 @@ export async function bootDemo(opts: { silent: boolean }) {
   const tts: TtsProvider = opts.silent
     ? new SilentTts(8)
     : new PrerecordedTts(health.sarvam ? new SarvamTts(browser) : browser, ['/audio/phrases/manifest.json', '/audio/demo/manifest.json']);
-  const { engine, driver } = createDemo(paper, tts, opts.silent ? { charMs: 4, gapMs: 120 } : { charMs: 55, gapMs: 700 });
+  // the student's lines play in a second recorded voice; anything unrecorded just takes speaking time
+  const student = opts.silent ? undefined : new PrerecordedTts(new SilentTts(55), ['/audio/demo-student/manifest.json']);
+  const studentSay = student ? (text: string) => student.speak(text, 'en-IN', 1) : undefined;
+  const { engine, driver } = createDemo(paper, tts, opts.silent ? { charMs: 4, gapMs: 120 } : { charMs: 55, gapMs: 700 }, studentSay);
+  const stop = driver.stop.bind(driver);
+  driver.stop = () => {
+    student?.stop();
+    stop();
+  };
   return { engine, health, restored: false, driver };
 }

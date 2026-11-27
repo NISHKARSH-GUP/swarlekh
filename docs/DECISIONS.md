@@ -63,3 +63,4 @@ Each entry: what was decided, and why. Newest at the bottom.
     - A unit test fails if the demo's wording changes without the clips being re-recorded.
 
     Checked on a server with no key: the full demo played 19 recorded clips, made 0 live Sarvam calls, and used the browser voice 0 times.
+29. **The student speaks too, in a second recorded voice.** The demo's student lines, both dictation and held-C commands, are recorded in a male conversational Sarvam voice (`dev_en_conversational`), so judges can tell student and tool apart. That is 11 lines, 251 characters, in `web/public/audio/demo-student/`, recorded by `npm run audio:demo`. In the script the student says "sun", and the scripted recognition returns "son". That makes the demo's error-and-fix visible as well as audible. The drift test covers these lines too.

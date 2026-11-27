@@ -131,14 +131,14 @@ export const ttsVoice = (languageCode: string) =>
   process.env.SARVAM_TTS_SPEAKER || (TTS_MODEL === 'bulbul:v4-flash' ? VOICES[languageCode] ?? VOICES['en-IN'] : 'shubh');
 export const TTS_VOICE_ID = `${TTS_MODEL}:${ttsVoice('en-IN')}`;
 
-export async function sarvamTts(text: string, languageCode: string, pace = 1, keyOverride?: string): Promise<Buffer> {
+export async function sarvamTts(text: string, languageCode: string, pace = 1, keyOverride?: string, speaker?: string): Promise<Buffer> {
   const key = keyOverride ?? sarvamKey();
   if (!key) throw new KeyMissingError();
   const payload = JSON.stringify({
     text: text.slice(0, 2500),
     language_code: languageCode,
     model: TTS_MODEL,
-    speaker: ttsVoice(languageCode),
+    speaker: speaker ?? ttsVoice(languageCode),
     pace: Math.min(2, Math.max(0.5, pace)),
     speech_sample_rate: 24000,
     output_audio_codec: 'mp3',
