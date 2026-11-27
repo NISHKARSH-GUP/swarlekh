@@ -45,6 +45,8 @@ export function Settings() {
           <a href="/demo">Demo</a>
           <a href="/write?new">Try it</a>
           <a href="/supervisor">Supervisor</a>
+          <a href="/settings" aria-current="page">Speech key</a>
+          <a href="https://github.com/NISHKARSH-GUP/swarlekh">Source</a>
         </nav>
       </header>
       <main id="main" className="page narrow">

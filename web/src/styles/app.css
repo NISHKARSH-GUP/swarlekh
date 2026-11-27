@@ -193,7 +193,7 @@ section + section { margin-top: 48px; }
 .home-nav { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 32px; max-width: 1120px; margin: 0 auto; flex-wrap: wrap; }
 .home-nav nav { display: flex; gap: 24px; flex-wrap: wrap; }
 .home-nav nav a { color: var(--ink); text-decoration: none; font-weight: 500; }
-.home-nav nav a:hover { text-decoration: underline; }
+.home-nav nav a:hover, .home-nav nav a[aria-current='page'] { text-decoration: underline; }
 .home { max-width: 1120px; margin: 0 auto; padding: 0 32px; }
 .hero { padding: 72px 0 64px; border-bottom: 1px solid var(--rule); }
 .hero .display { font-size: clamp(40px, 6.4vw, 72px); max-width: 16ch; }
@@ -220,3 +220,15 @@ section + section { margin-top: 48px; }
 .err-text { color: var(--danger); font-weight: 600; }
 .err-text::before { content: 'Problem: '; }
 .key-status { margin: 24px 0; }
+
+/* Page transitions: cross-document View Transitions (Chrome/Edge 126+, Safari 18.2+; others switch instantly).
+   Short, and off under reduced motion. Keyboard input is never held: keys go to the new page underneath. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  .brand { view-transition-name: brand; }
+  ::view-transition-old(root) { animation: 140ms var(--ease) both vt-out; }
+  ::view-transition-new(root) { animation: 220ms var(--ease) 40ms both vt-in; }
+  ::view-transition-group(brand) { animation-duration: 220ms; animation-timing-function: var(--ease); }
+}
+@keyframes vt-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(10px); } }

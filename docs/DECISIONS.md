@@ -41,3 +41,12 @@ Each entry: what was decided, and why. Newest at the bottom.
 
     Checked in a browser: the 25 s welcome played entirely in Sarvam's voice from prefetched audio, with the browser voice used 0 times. The fixed phrases were regenerated in the new voice.
 25. **Light theme only (owner's decision, 28 Nov 2026).** The brief asked for light and dark themes. The owner chose a single light theme because the app is used in examinations, where answer sheets are dark ink on light paper. Supervisors and examiners expect a sheet that looks like the printed one. The dark palette and the `prefers-color-scheme` switch were removed, and the page declares `color-scheme: light`. Contrast is unchanged (body text 16:1). Students who rely on dark mode for low vision can still use the operating system's invert or high-contrast settings, and the student never needs the screen.
+26. **Page transitions use the browser's cross-document View Transitions (owner's request, 28 Nov 2026).** The pages are separate documents, so the transition is a few lines of CSS (`@view-transition`), not a client-side router rewrite:
+    - The old page fades out in 140 ms, the new page rises in over 220 ms, and the Swarlekh name stays fixed.
+    - It works in Chrome, Edge and Safari 18.2 or later. Other browsers switch instantly.
+    - It is off under `prefers-reduced-motion`, as the brief requires.
+    - Keyboard input is not delayed.
+    - The app's script is render-blocking and its first render is synchronous, so the new page is revealed already drawn.
+    - The nav is not morphed between pages, because pages with different links left a stretched ghost.
+
+    Checked on every nav hop in Chromium.

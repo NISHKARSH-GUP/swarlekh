@@ -41,6 +41,7 @@ motion:
   durations: { fast: 120ms, base: 200ms }
   easing: "cubic-bezier(.2,.7,.2,1)"
   reduced: all motion off under prefers-reduced-motion; state changes still shown by text and icon
+  pages: cross-document view transition, old page fades up 140 ms, new page rises in 220 ms, brand stays fixed
 components:
   state-pill: "pill; icon + word (Idle / Listening / Command / Speaking); listening adds a slow pulse ring"
   sentence: "numbered margin (tabular), answer size text; the live piece sits in accent-soft with a dashed underline"
