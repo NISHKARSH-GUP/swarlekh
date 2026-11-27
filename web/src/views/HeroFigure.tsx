@@ -16,7 +16,9 @@ function Waveform() {
   const ticks: number[] = [];
   PIECES.forEach((p, i) => {
     p.forEach((v, j) => {
-      rects.push(<rect key={`${i}-${j}`} x={x} y={(h - v) / 2} width={bar} height={v} rx={2} className={`wf-bar wf-p${i}`} style={{ animationDelay: `${(i * 14 + j) * 35}ms` }} />);
+      // --d: entrance delay; --t: speaking cycle length, varied per bar so the motion never looks mechanical
+      const style = { '--d': `${(i * 14 + j) * 35}ms`, '--t': `${520 + ((j * 137 + i * 61) % 7) * 90}ms` } as React.CSSProperties;
+      rects.push(<rect key={`${i}-${j}`} x={x} y={(h - v) / 2} width={bar} height={v} rx={2} className={`wf-bar wf-p${i}`} style={style} />);
       x += bar + gap;
     });
     if (i < PIECES.length - 1) {

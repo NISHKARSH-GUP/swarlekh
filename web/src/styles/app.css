@@ -236,7 +236,7 @@ section + section { margin-top: 48px; }
 /* Hero illustration (explains the mechanism; see DECISIONS #27) */
 .hero-fig { margin: 0; position: relative; padding: 8px 0 64px; }
 .hf-listen { display: flex; align-items: center; gap: 14px; margin: 0 0 14px 18px; }
-.hf-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 15px; white-space: nowrap; }
+.hf-pill { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 15px; white-space: nowrap; }
 .hf-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .wf { width: 100%; max-width: 360px; height: auto; }
 .wf-bar { fill: var(--accent); }
@@ -270,12 +270,20 @@ section + section { margin-top: 48px; }
 .hf-ok { color: var(--ink-muted); font-size: 14px; width: 100%; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .wf-bar { transform-box: fill-box; transform-origin: center; animation: wf-rise 600ms var(--ease) both; }
+  /* bars rise in, then keep moving like live speech; the pill pulses like the app's Listening state */
+  .wf-bar {
+    transform-box: fill-box; transform-origin: center;
+    animation: wf-rise 600ms var(--ease) var(--d, 0ms) both, wf-talk var(--t, 700ms) ease-in-out calc(var(--d, 0ms) + 600ms) infinite alternate;
+  }
+  .hf-pill::after { content: ''; position: absolute; inset: -4px; border-radius: 999px; border: 2px solid var(--accent); animation: pulse 1.6s var(--ease) infinite; }
+  .hf-dot { animation: dot-blink 1.6s ease-in-out infinite; }
   .hf-sheet del { animation: strike-in 500ms var(--ease) 900ms both; }
   .hf-sheet ins { animation: word-in 500ms var(--ease) 1300ms both; }
   .hf-cmd { animation: cmd-in 500ms var(--ease) 700ms both; }
 }
 @keyframes wf-rise { from { transform: scaleY(.2); opacity: .3; } }
+@keyframes wf-talk { 0% { transform: scaleY(1); } 50% { transform: scaleY(.45); } 100% { transform: scaleY(1.15); } }
+@keyframes dot-blink { 50% { opacity: .35; } }
 @keyframes strike-in { from { text-decoration-color: transparent; color: var(--ink); } }
 @keyframes word-in { from { opacity: 0; } }
 @keyframes cmd-in { from { opacity: 0; transform: translateY(8px); } }
@@ -290,4 +298,14 @@ section + section { margin-top: 48px; }
   .hf-sheet { --m: 40px; }
   .hf-sheet li { font-size: 15px; }
   .hf-cmd { position: static; margin-top: 18px; max-width: none; }
+}
+
+@media (min-width: 1200px) {
+  .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 48px; }
+  .hf-sheet li { font-size: 18.5px; padding: 11px 0; }
+  .hf-sheet { --m: 60px; padding: 24px 28px 26px 0; }
+  .hf-q { font-size: 14px; }
+  .wf { max-width: 430px; }
+  .hf-pill { font-size: 16px; padding: 7px 16px; }
+  .hf-cmd { font-size: 16px; max-width: 360px; padding: 12px 16px; }
 }
