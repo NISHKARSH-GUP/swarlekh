@@ -136,7 +136,7 @@ export class Engine {
     return this.session.language ?? this.paper.language;
   }
   get timeLeftMs(): number | null {
-    if (!this.session.startedAt) return null;
+    if (this.session.startedAt === undefined) return null;
     const total = (this.paper.durationMin + this.paper.extraTimeMin) * 60000;
     return Math.max(0, this.session.startedAt + total - this.now());
   }
