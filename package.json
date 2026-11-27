@@ -19,7 +19,8 @@
     "golden:transcribe": "tsx scripts/golden.ts transcribe",
     "golden:report": "tsx scripts/golden.ts report",
     "test:e2e": "playwright test",
-    "audio:pregen": "tsx scripts/pregen-audio.ts"
+    "audio:pregen": "tsx scripts/pregen-audio.ts",
+    "audio:demo": "tsx scripts/pregen-demo-audio.ts"
   },
   "dependencies": {
     "express": "^5.3.0",

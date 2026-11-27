@@ -101,23 +101,16 @@ export async function bootEngine(opts: { paperId?: string; sessionId?: string; m
   return { engine, health, restored: Boolean(saved) };
 }
 
-/** Demo: real engine, mock recognition, scripted input, nothing saved. `silent` skips audio (headless/CI). */
+/** Demo: real engine, mock recognition, scripted input, nothing saved. `silent` skips audio (headless/CI).
+ *  Swarlekh's lines in the demo are pre-recorded in the Sarvam voice, so it sounds right without a key. */
 export async function bootDemo(opts: { silent: boolean }) {
-  const { DemoCapture, DemoDriver } = await import('../demo/demo');
+  const { createDemo } = await import('../demo/demo');
   const health = await getHealth();
   const paper: Paper = await (await fetch('/api/papers/sample-science')).json();
-  const stt = new MockStt();
   const browser: TtsProvider = BrowserTts.available() ? new BrowserTts() : new SilentTts(40);
-  const tts: TtsProvider = opts.silent ? new SilentTts(8) : new PrerecordedTts(health.sarvam ? new SarvamTts(browser) : browser);
-  const engine = new Engine({
-    paper,
-    session: freshSession(paper),
-    stt,
-    tts,
-    capture: new DemoCapture(),
-    sync: new ServerSync(false),
-    ephemeral: true,
-  });
-  const driver = new DemoDriver(engine, stt, opts.silent ? { charMs: 4, gapMs: 120 } : { charMs: 55, gapMs: 700 });
+  const tts: TtsProvider = opts.silent
+    ? new SilentTts(8)
+    : new PrerecordedTts(health.sarvam ? new SarvamTts(browser) : browser, ['/audio/phrases/manifest.json', '/audio/demo/manifest.json']);
+  const { engine, driver } = createDemo(paper, tts, opts.silent ? { charMs: 4, gapMs: 120 } : { charMs: 55, gapMs: 700 });
   return { engine, health, restored: false, driver };
 }

@@ -17,7 +17,7 @@ Built for Scaler × Wispr Flow "Build for Bharat", Round 2 (theme: inclusive edu
 docker compose up
 ```
 
-Open http://localhost:3000. It starts with no `.env` file and no API keys. To see the whole loop without a microphone or a key, click **Watch the demo** on the main screen.
+Open http://localhost:3000. It starts with no `.env` file and no API keys. To see the whole loop without a microphone or a key, click **Watch the demo** on the main screen. Swarlekh's lines in the demo are pre-recorded in the Sarvam voice (`npm run audio:demo` re-records them), so it sounds the same with or without a key.
 
 | Page | Path |
 |---|---|

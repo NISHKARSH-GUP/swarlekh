@@ -70,6 +70,11 @@ export function speechChunks(text: string, max = 240): string[] {
   return out;
 }
 
+/** Which voice language a chunk uses: Latin-script chunks are English prompts, others the answer language. */
+export const chunkLang = (chunk: string, lang: LanguageCode): LanguageCode => (/[^\u0000-\u024F\u2000-\u206F]/.test(chunk) ? lang : 'en-IN');
+/** Key for a pre-recorded clip: English text as-is, other languages prefixed with their code. */
+export const clipKey = (text: string, lang: LanguageCode) => (lang === 'en-IN' ? text : `${lang}|${text}`);
+
 export class SarvamTts implements TtsProvider {
   name = 'sarvam' as const;
   /** If the first sentence is not back by then, this reply uses the browser voice. */
@@ -120,7 +125,7 @@ export class SarvamTts implements TtsProvider {
     const my = ++this.gen;
     const chunks = speechChunks(text);
     // each sentence in its own language's voice: English prompts in English, answer text in the answer language
-    const langOf = (c: string): LanguageCode => (/[^\u0000-\u024F\u2000-\u206F]/.test(c) ? lang : 'en-IN');
+    const langOf = (c: string): LanguageCode => chunkLang(c, lang);
     const urls = chunks.map((c) => this.fetchUrl(c, langOf(c), pace)); // all requested at once
     urls.forEach((u) => u.catch(() => undefined));
     let first: string | null;
@@ -158,33 +163,44 @@ export class SarvamTts implements TtsProvider {
 }
 
 /**
- * Plays pre-generated audio for fixed English phrases (scripts/pregen-audio.ts), so help and common
- * replies sound the same and start at once, with or without a key. Anything else goes to `inner`.
+ * Plays pre-generated Sarvam audio (scripts/pregen-audio.ts, scripts/pregen-demo-audio.ts): a whole phrase if it
+ * was recorded as one, or a reply stitched from recorded sentences. Anything not recorded goes to `inner`.
  */
 export class PrerecordedTts implements TtsProvider {
   get name() {
     return this.inner.name;
   }
-  private manifest: Record<string, string> = {};
+  private clips: Record<string, string> = {};
   private audio: HTMLAudioElement | null = null;
   private finish?: () => void;
-  constructor(private inner: TtsProvider) {
-    fetch('/audio/phrases/manifest.json')
-      .then((r) => (r.ok ? r.json() : {}))
-      .then((m) => (this.manifest = m))
-      .catch(() => undefined);
+  private gen = 0;
+  constructor(private inner: TtsProvider, manifests = ['/audio/phrases/manifest.json']) {
+    for (const url of manifests) {
+      const dir = url.slice(0, url.lastIndexOf('/') + 1);
+      fetch(url)
+        .then((r) => (r.ok ? r.json() : {}))
+        .then((m: Record<string, string>) => {
+          for (const [k, f] of Object.entries(m)) this.clips[k] = dir + f;
+        })
+        .catch(() => undefined);
+    }
   }
-  has(text: string) {
-    return Boolean(this.manifest[text]);
+  /** Files for this text, or null if any part is not recorded. */
+  private files(text: string, lang: LanguageCode): string[] | null {
+    const whole = this.clips[clipKey(text, lang)];
+    if (whole) return [whole];
+    const parts = speechChunks(text).map((c) => this.clips[clipKey(c, chunkLang(c, lang))]);
+    return parts.every(Boolean) ? (parts as string[]) : null;
+  }
+  has(text: string, lang: LanguageCode = 'en-IN') {
+    return this.files(text, lang) !== null;
   }
   prefetch(text: string, lang: LanguageCode) {
-    if (!(lang === 'en-IN' && this.manifest[text])) (this.inner as { prefetch?: (t: string, l: LanguageCode) => void }).prefetch?.(text, lang);
+    if (!this.has(text, lang)) this.inner.prefetch?.(text, lang);
   }
-  async speak(text: string, lang: LanguageCode, pace: number, onStart?: () => void) {
-    const file = lang === 'en-IN' && pace === 1 ? this.manifest[text] : undefined;
-    if (!file) return this.inner.speak(text, lang, pace, onStart);
-    const ok = await new Promise<boolean>((resolve) => {
-      const a = new Audio(`/audio/phrases/${file}`);
+  private play(src: string, onStart?: () => void) {
+    return new Promise<boolean>((resolve) => {
+      const a = new Audio(src);
       this.audio = a;
       this.finish = () => resolve(true);
       a.onplaying = () => onStart?.();
@@ -192,10 +208,23 @@ export class PrerecordedTts implements TtsProvider {
       a.onerror = () => resolve(false);
       a.play().catch(() => resolve(false));
     });
+  }
+  async speak(text: string, lang: LanguageCode, pace: number, onStart?: () => void) {
+    const files = pace === 1 ? this.files(text, lang) : null;
+    if (!files) return this.inner.speak(text, lang, pace, onStart);
+    const my = ++this.gen;
+    for (let k = 0; k < files.length; k++) {
+      if (my !== this.gen) return;
+      const ok = await this.play(files[k], k === 0 ? onStart : undefined);
+      if (!ok) {
+        if (my === this.gen) await this.inner.speak(speechChunks(text).slice(k).join(' '), lang, pace);
+        break;
+      }
+    }
     this.audio = null;
-    if (!ok) return this.inner.speak(text, lang, pace, onStart);
   }
   stop() {
+    this.gen++;
     this.inner.stop();
     if (this.audio) {
       this.audio.pause();

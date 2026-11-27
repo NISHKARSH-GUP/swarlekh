@@ -32,7 +32,7 @@ export function Home() {
             <a className="btn primary big" href="/demo">Watch the demo</a>
             <a className="btn big" href="/write?new">Try it with your voice</a>
           </div>
-          <p className="meta">The demo needs no microphone and no key. It plays a scripted session, captions included.</p>
+          <p className="meta">The demo needs no microphone and no key. It plays a scripted session in the Sarvam voice, with captions.</p>
           </div>
           <HeroFigure />
         </section>

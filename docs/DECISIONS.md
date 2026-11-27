@@ -56,3 +56,10 @@ Each entry: what was decided, and why. Newest at the bottom.
     - Screen readers get one text description (`role="img"` with an `aria-label`).
     - Its short entrance animation is off under reduced motion.
     - A stock photo was ruled out: licensing is unclear, it would break the no-CDN rule, and a photo would not explain the product.
+28. **The demo's voice is pre-recorded (owner's idea, 28 Nov 2026).** Without a key, the demo used to speak in the browser's robotic voice. Now:
+    - The demo runs with a fixed clock, so it always says the same sentences. "Time left" is always "35 minutes 30 seconds left."
+    - `npm run audio:demo` runs the demo offline, collects every line Swarlekh speaks, and records each sentence once in the Sarvam voice. That came to 18 clips, 943 characters and 1 MB, committed in `web/public/audio/demo/`. The recording script turns off request hedging, so no clip is paid for twice.
+    - The player stitches replies together from the recorded sentences.
+    - A unit test fails if the demo's wording changes without the clips being re-recorded.
+
+    Checked on a server with no key: the full demo played 19 recorded clips, made 0 live Sarvam calls, and used the browser voice 0 times.

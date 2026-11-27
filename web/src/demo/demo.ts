@@ -1,7 +1,10 @@
 // Scripted demo: drives the real engine through the mock speech provider. No microphone, no key.
 // Every "student" line goes through the same path as real audio: piece saved → transcribed → cleaned → appended.
-import type { Engine, CaptureLike } from '../engine/engine';
-import type { MockStt } from '../speech/stt';
+import { Engine, type CaptureLike } from '../engine/engine';
+import { MockStt } from '../speech/stt';
+import type { TtsProvider } from '../speech/tts';
+import { ServerSync } from '../engine/persist';
+import type { Paper, SessionState, LanguageCode } from '../../../shared/types';
 
 export type DemoStep =
   | { t: 'narrate'; text: string }
@@ -9,7 +12,8 @@ export type DemoStep =
   | { t: 'listen' }
   | { t: 'stop' }
   | { t: 'dictate'; text: string; heardAs?: string } // heardAs: what recognition returns (to show a mistake)
-  | { t: 'command'; text: string; heardAs?: string };
+  | { t: 'command'; text: string; heardAs?: string }
+  | { t: 'clock'; ms: number }; // advance the demo's fixed clock, so "time left" is always the same sentence
 
 export const DEMO_SCRIPT: DemoStep[] = [
   { t: 'narrate', text: 'Swarlekh reads each question aloud. The student never needs the screen.' },
@@ -31,6 +35,7 @@ export const DEMO_SCRIPT: DemoStep[] = [
   { t: 'stop' },
   { t: 'command', text: 'Scratch that.' },
   { t: 'command', text: 'Word count.' },
+  { t: 'clock', ms: 4.5 * 60000 },
   { t: 'command', text: 'Time left.' },
   { t: 'narrate', text: 'When finished, the student submits. Swarlekh speaks a summary and waits for confirmation.' },
   { t: 'command', text: 'Submit.' },
@@ -65,7 +70,12 @@ export class DemoDriver {
   private stopped = false;
   onChange?: () => void;
 
-  constructor(private engine: Engine, private stt: MockStt, private pace: { charMs: number; gapMs: number }) {}
+  constructor(
+    private engine: Engine,
+    private stt: MockStt,
+    private pace: { charMs: number; gapMs: number },
+    private clock?: (ms: number) => void,
+  ) {}
 
   private set(v: Partial<DemoView>) {
     this.view = { ...this.view, ...v };
@@ -111,6 +121,9 @@ export class DemoDriver {
           await sleep(this.pace.gapMs);
           break;
         }
+        case 'clock':
+          this.clock?.(s.ms);
+          break;
         case 'command': {
           await this.engine.commandDown();
           this.set({ student: `(holding C) ${s.text}` });
@@ -125,4 +138,45 @@ export class DemoDriver {
     }
     this.set({ done: true, student: '' });
   }
+}
+
+/** Fixed start time: the demo says exactly the same sentences on every run, so its voice can be pre-recorded. */
+const DEMO_T0 = Date.UTC(2026, 10, 27, 4, 0, 0);
+
+export function freshDemoSession(paper: Paper): SessionState {
+  return { id: 'demo', paperId: paper.id, createdAt: DEMO_T0, updatedAt: DEMO_T0, currentQuestion: 0, answers: {}, pieces: {}, log: [], submitted: false };
+}
+
+/** The demo engine, shared by the app and by the script that records the demo's voice. */
+export function createDemo(paper: Paper, tts: TtsProvider, pace: { charMs: number; gapMs: number }) {
+  let clock = DEMO_T0;
+  const stt = new MockStt();
+  const engine = new Engine({
+    paper,
+    session: freshDemoSession(paper),
+    stt,
+    tts,
+    capture: new DemoCapture(),
+    sync: new ServerSync(false),
+    ephemeral: true,
+    now: () => clock,
+  });
+  const driver = new DemoDriver(engine, stt, pace, (ms) => (clock += ms));
+  return { engine, stt, driver };
+}
+
+/** Run the demo with no audio and return every (text, language) it speaks, in order. */
+export async function collectDemoSpeech(paper: Paper): Promise<{ text: string; lang: LanguageCode }[]> {
+  const said: { text: string; lang: LanguageCode }[] = [];
+  const recorder: TtsProvider = {
+    name: 'silent',
+    speak: async (text, lang) => {
+      said.push({ text, lang });
+    },
+    stop: () => {},
+  };
+  const { engine, driver } = createDemo(paper, recorder, { charMs: 0, gapMs: 0 });
+  await driver.run();
+  engine.dispose();
+  return said;
 }
