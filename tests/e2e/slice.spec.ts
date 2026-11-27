@@ -16,6 +16,13 @@ test('walking slice: listen, pause-cut, transcribe, read back, edit by command',
   await expect(page.getByTestId('caption')).toContainText('Stopped. You added:');
   await expect(page.locator('.sentences li[data-n="1"] .text')).toHaveText('Photosynthesis happens in the leaves.');
 
+  // hold C → MediaRecorder clip → proxy → command matcher
+  await page.keyboard.down('KeyC');
+  await expect(page.getByRole('status')).toContainText('Command');
+  await page.waitForTimeout(1200);
+  await page.keyboard.up('KeyC');
+  await expect(page.getByTestId('caption')).toHaveText('Sentence 1. Photosynthesis happens in the leaves.');
+
   await page.getByText('Type instead').click();
   const cmd = page.getByRole('textbox', { name: 'Command' });
   await cmd.fill('replace sun light with sunlight');

@@ -16,7 +16,7 @@ export default defineConfig({
     {
       command: 'node tests/e2e/fake-sarvam.mjs',
       port: 3999,
-      env: { FAKE_STT: JSON.stringify(['Photosynthesis happens in the leaves.', 'It needs sun light.']) },
+      env: { FAKE_STT: JSON.stringify(['Photosynthesis happens in the leaves.', 'It needs sun light.', 'Read sentence one.']) },
       reuseExistingServer: false,
     },
     {
