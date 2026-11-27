@@ -135,7 +135,7 @@ export class ServerSync {
     }
   }
 
-  async uploadAudio(sessionId: string, pieceId: string, blob: Blob): Promise<boolean> {
+  async uploadAudio(sessionId: string, pieceId: string, blob: Blob, attempt = 0): Promise<boolean> {
     if (!this.enabled || this.uploading.has(pieceId)) return false;
     this.uploading.add(pieceId);
     try {
@@ -146,6 +146,8 @@ export class ServerSync {
       return true;
     } catch {
       this.setOnline(false);
+      // keep trying until it lands; the audio is safe in IndexedDB meanwhile
+      setTimeout(() => void this.uploadAudio(sessionId, pieceId, blob, attempt + 1), Math.min(1000 * 2 ** attempt, 30000));
       return false;
     } finally {
       this.uploading.delete(pieceId);

@@ -19,7 +19,7 @@ test.describe('@container', () => {
     await page.getByRole('button', { name: /Begin/ }).click();
     await expect(page.getByTestId('caption')).toContainText('Question 1 of 3');
     await page.keyboard.press('Escape');
-    if (health.sarvam) await page.getByText('Type instead').click();
+    if (!(await page.getByRole('textbox', { name: 'Add to answer' }).isVisible())) await page.getByText('Type instead').click();
     await page.getByRole('textbox', { name: 'Add to answer' }).fill('Plants make food. They use sunlight.');
     await page.getByRole('textbox', { name: 'Add to answer' }).press('Enter');
     await expect(page.locator('.sentences li[data-n="2"] .text')).toHaveText('They use sunlight.');

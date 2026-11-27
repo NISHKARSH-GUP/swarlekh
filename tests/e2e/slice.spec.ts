@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test';
 
+test.beforeEach(async ({ request }) => {
+  if (!process.env.BASE_URL) await request.get('http://localhost:3999/__reset');
+});
+
 // Real microphone path with a fake audio device: VAD cuts pieces at pauses → WAV → server proxy → answer.
 test('walking slice: listen, pause-cut, transcribe, read back, edit by command', async ({ page }) => {
   const logs: string[] = [];

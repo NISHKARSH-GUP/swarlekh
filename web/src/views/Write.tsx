@@ -159,7 +159,8 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
 
       {!driver && (!ctx.health.sarvam || engine.micError) && (
         <div className="notice" role="note">
-          {!ctx.health.sarvam && <p><strong>Speech key not set.</strong> Voice input needs a Sarvam key on the server. Until then, type below. Read-back uses the browser voice.</p>}
+          {!ctx.health.sarvam && engine.recognition === 'browser' && <p><strong>Speech key not set.</strong> Using this browser's own speech recognition instead (no audio is kept). If it does not work, type below.</p>}
+          {!ctx.health.sarvam && engine.recognition === 'typed' && <p><strong>Speech key not set.</strong> Voice input needs a Sarvam key on the server, and this browser's speech recognition is not available. Type your answer below. Read-back uses the browser voice.</p>}
           {engine.micError && <p><strong>Microphone {engine.micError === 'denied' ? 'access denied' : 'not found'}.</strong> Type your answer below.</p>}
         </div>
       )}
@@ -259,7 +260,7 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
           </div>
         )}
 
-        <details className="typed" open={!ctx.health.sarvam || Boolean(engine.micError)}>
+        <details className="typed" open={engine.recognition === 'typed'}>
           <summary>Type instead</summary>
           <form onSubmit={(e) => { e.preventDefault(); const v = dictRef.current!.value; if (v.trim()) { void engine.dictateText(v); dictRef.current!.value = ''; } }}>
             <label htmlFor="typed-dictation">Add to answer</label>

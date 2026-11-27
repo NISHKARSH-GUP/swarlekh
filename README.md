@@ -1,0 +1,150 @@
+# Swarlekh
+
+Swarlekh is a writing tool you never have to look at, built first for blind and low-vision students writing exam answers. It reads each question aloud, takes the answer by dictation, and lets the student review and correct it entirely by voice.
+
+It never writes, rewords or improves the student's answer. There is no language model anywhere in the answer path. It records, reads back, and edits only through fixed commands. That is what makes it safe to use in an exam.
+
+Built for Scaler × Wispr Flow "Build for Bharat", Round 2 (theme: inclusive education).
+
+## Why
+
+- Students who cannot write by hand depend on human scribes. They often have to find one themselves, and scribes are scarce, especially in regional languages.
+- A 2013 study of blind users (Azenkot & Lee, ASSETS) found speech input about 5× faster than an on-screen keyboard. About 80% of that time, though, went on editing recognition errors. Swarlekh is built around this unsolved part: editing without the screen.
+
+## Run it
+
+```sh
+docker compose up
+```
+
+Open http://localhost:3000. It starts with no `.env` file and no API keys. To see the whole loop without a microphone or a key, click **Watch the demo** on the main screen.
+
+| Page | Path |
+|---|---|
+| Main screen | `/` |
+| Scripted demo (no microphone, no key) | `/demo` |
+| Student view | `/write` |
+| Supervisor: papers, sessions, answer sheets | `/supervisor` |
+
+### Speech key (optional)
+
+Voice input and the Sarvam voice need a [Sarvam AI](https://www.sarvam.ai) API key:
+
+```sh
+cp .env.example .env      # then set SARVAM_API_KEY=...
+docker compose up -d --build --force-recreate
+```
+
+The key stays on the server and never reaches the browser. Without a key, the app falls back in this order:
+
+1. **Sarvam** (key set): Saaras v4 for recognition and Bulbul v3 for the voice.
+2. **The browser's own speech recognition**, only where it works. Swarlekh judges this by behaviour, not by whether the feature exists. Firefox lacks it. Brave and some Chromium builds expose it but never return text. If Swarlekh's own pause detector hears speech and the browser returns nothing within 8 seconds, it moves to the next step and says so aloud. This mode keeps no audio.
+3. **Typed input.** The student types the answer and commands. Read-back uses the browser voice.
+
+The screen always says which step is active. A missing key shows a "Speech key not set" notice instead of an error.
+
+## Keyboard
+
+The student never needs the screen. Every key also has an on-screen button. Single-key shortcuts are turned off while focus is in a text field.
+
+| Key | Action |
+|---|---|
+| `Space` | Begin (first press), then start or stop listening |
+| Hold `C` | Speak one command, release to send |
+| `X` | Scratch that (delete the last captured piece) |
+| `Esc` | Stop speech immediately |
+| `H` or `F1` | Spoken help |
+
+Defaults live in [`web/src/config/keys.ts`](web/src/config/keys.ts). Browsers cannot capture the Fn key.
+
+## How listening works
+
+- **Toggle, not hold.** Audio is cut at natural pauses: 900 ms of silence, measured with the Silero voice activity detector, which runs in the browser from bundled files. A piece is cut regardless after 25 seconds.
+- **Each piece is saved before it is transcribed.** The audio goes to the browser's storage and the server first, then to recognition. After recognition, the text is cleaned and added to the answer. If the connection drops, the audio waits in a queue and is retried, and nothing is lost.
+- **No speech while listening.** A soft tick marks each captured piece. When listening stops, Swarlekh reads back what was just added. Recognition is paused while Swarlekh speaks, so it never hears itself.
+- **Three distinct sounds** mark listening on, listening off and piece captured.
+- **Cleanup is deterministic and never rephrases.** It collapses immediately repeated words, drops standalone hesitation sounds (um, uh, erm), trims, and splits sentences on `. ? !` and the danda `।`.
+
+## Commands
+
+Commands are recognised in English, whatever the answer language. Unclear input is never guessed. Swarlekh says what it heard, does nothing, and offers help. Destructive commands need a closer match than other commands. Each one says what was removed, and undo always works (100 steps).
+
+| Group | Say |
+|---|---|
+| Navigate | next question · previous question · go to question 3 · repeat the question |
+| Review | read my answer · read sentence 2 · read the last sentence · read from sentence 2 · read that back · spell *word* |
+| Edit | scratch that · delete sentence 2 · delete the last sentence · replace *X* with *Y* · add after sentence 2 · new paragraph · new point · undo · redo (or "put it back") |
+| Status | time left · word count · which questions are unanswered |
+| Finish | submit (spoken summary), then confirm or cancel |
+| Help | help · what can I say |
+
+- **Mishearings are tolerated.** The matcher handles number words, ordinals and homophones such as "to/too" for 2 and "for" for 4, plus near-miss spellings. All of these are checked against what the recogniser actually returned, not against assumed text.
+- **"Replace X with Y" when X occurs more than once** does nothing yet. Swarlekh says how many times X appears and asks which sentence.
+- **After a replace**, Swarlekh reads the changed sentence back, so a misheard new word is caught immediately.
+
+## Languages
+
+The dropdown lists the 11 languages that have both Sarvam recognition and a Sarvam voice.
+
+| Language | Status |
+|---|---|
+| English, Hindi | Tested |
+| Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu | Available, not yet tested |
+
+Sentence-level commands work in every language. Word-level commands (replace, spell) work in English answers only for now, and the help says so. A Hindi command set is not built yet.
+
+## Supervisor
+
+There is no login in this prototype. Anyone who can reach the server can open `/supervisor`. A supervisor can:
+
+- create a paper (title, language, duration, extra time, and questions with marks and word limits), including from a pasted block with one question per line
+- start sessions and list them
+- open the answer sheet, which has a print stylesheet for saving as PDF
+- play the recording behind any sentence
+- read the session log: time spent dictating versus reviewing and editing, corrections, words per minute and feedback times
+- record uncorrected errors after reading the sheet
+- export the benchmark as CSV or the full log as JSON
+- delete a session together with its audio
+
+## Evidence
+
+- **CI:** every push runs `docker compose up` on a clean runner with no secrets. It then waits for port 3000, checks the main screen, and runs the unit tests, the demo test, accessibility checks, the fault drills and the walking-slice test. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- **Golden set:** 78 clips (every command twice, 15 English and 10 Hindi dictation sentences) went through Sarvam once. The raw responses are saved in `fixtures/responses`, and the tests replay them for free. Results are in [`docs/GOLDEN_REPORT.md`](docs/GOLDEN_REPORT.md). Targets were fixed before measuring:
+  - at least 90% of commands matched
+  - zero wrong destructive actions
+  - 95th-percentile feedback time under 3 s
+- **Fault drills** (scripted in [`tests/e2e/drills.spec.ts`](tests/e2e/drills.spec.ts)) cover a network cut mid-dictation, a refresh mid-answer, a denied microphone and a missing key. Each one checks that no audio or text is lost.
+- **Decisions and trade-offs** are in [`docs/DECISIONS.md`](docs/DECISIONS.md). The design system is in [`DESIGN.md`](DESIGN.md).
+
+To work on the evidence yourself:
+
+```sh
+npm ci
+npm test                    # unit tests + golden-set replay
+npm run build && npm run test:e2e
+npm run golden:record       # browser recorder for your own golden-set clips (http://localhost:3300)
+npm run golden:transcribe   # sends clips to Sarvam once (needs the key)
+npm run golden:report
+```
+
+## Known limits
+
+- Voice input needs a Sarvam key and an internet connection. Offline speech models are out of scope.
+- So far, testing has used one speaker. "Redo" is often heard as "undo", which is why "put it back" also works.
+- Commands are English-only. Replace and spell work in English answers only.
+- The browser speech-recognition fallback is checked by behaviour, but it has not been tried in a browser where it actually works.
+- There is no login and no proctoring, and no support for maths or diagrams.
+
+## Prior work
+
+- Madras Christian College's in-house "Voice Chat Scribe"
+- SARA AI
+- older prototypes limited to multiple-choice answers
+
+Swarlekh differs in three ways: it handles long descriptive answers, it supports real eyes-free editing, and it can be self-hosted.
+
+## Privacy: audio
+
+- **Where audio is stored.** Every captured piece is stored on the server that runs Swarlekh (`data/audio/<session>/` in the Docker volume) and in the student's browser (IndexedDB), so that nothing is lost on a bad connection.
+- **Sarvam.** Audio is sent to Sarvam only for transcription, through your own server and key.
+- **Deleting.** A supervisor can delete a session and all of its audio from the answer sheet. The demo saves nothing.

@@ -11,6 +11,7 @@ import {
 import { KeyNotSetError, NetworkError, type SttProvider } from '../speech/stt';
 import type { TtsProvider } from '../speech/tts';
 import { play } from '../speech/sounds';
+import type { BrowserLiveStt } from '../speech/browser-stt';
 import { saveLocal, putAudio, getAudio, type ServerSync, type Saved } from './persist';
 
 export type UiState = 'idle' | 'listening' | 'command' | 'speaking';
@@ -44,6 +45,8 @@ export interface EngineDeps {
   capture: CaptureLike | null;
   sync: ServerSync;
   now?: () => number;
+  /** Fallback ladder step 2: browser speech recognition, used only when stt is null. */
+  live?: BrowserLiveStt;
   /** Demo mode: nothing is saved locally or on the server. */
   ephemeral?: boolean;
 }
@@ -122,6 +125,16 @@ export class Engine {
     if (this.listening) return 'listening';
     return 'idle';
   }
+  /** Which rung of the fallback ladder is active. */
+  get recognition(): 'sarvam' | 'mock' | 'browser' | 'typed' {
+    if (this.deps.stt) return this.deps.stt.name;
+    if (this.deps.live && !this.deps.live.broken && !this.micError) return 'browser';
+    return 'typed';
+  }
+  private get useLive() {
+    return this.recognition === 'browser';
+  }
+
   get question() {
     return this.paper.questions[this.session.currentQuestion];
   }
@@ -246,6 +259,20 @@ export class Engine {
     if (this.listening || this.session.submitted) return;
     if (!this.started) this.started = true, this.startTicker(), (this.session.startedAt ??= this.now());
     this.stopSpeech();
+    if (this.useLive) {
+      this.listening = true;
+      this.addedThisRun = [];
+      this.log('listen-start');
+      play('on');
+      this.emit();
+      this.deps.live!.onBroken = () => void this.liveBroken();
+      this.deps.live!.start(this.language, (text) => {
+        play('piece');
+        void this.dictateText(text);
+      });
+      void this.deps.capture?.startDictation().catch(() => undefined);
+      return;
+    }
     if (!this.deps.capture || !this.deps.stt) {
       await this.say(
         this.micError
@@ -273,7 +300,10 @@ export class Engine {
     this.listening = false;
     this.log('listen-stop');
     this.emit();
-    await this.deps.capture?.stopDictation(); // submits the piece in progress
+    if (this.useLive || this.deps.live?.broken) {
+      this.deps.live?.stop();
+      await this.deps.capture?.stopDictation().catch(() => undefined);
+    } else await this.deps.capture?.stopDictation(); // submits the piece in progress
     play('off');
     await this.chain; // wait for every piece to be transcribed and appended
     this.insertAt = undefined;
@@ -287,6 +317,10 @@ export class Engine {
 
   /** Called by capture for each piece cut at a pause. Audio is saved before transcription. */
   onPiece(wav: Blob, durationMs: number, endedAt = performance.now()) {
+    if (this.useLive) {
+      this.deps.live!.heardSpeech(); // VAD runs alongside browser recognition only to check it works
+      return;
+    }
     const piece: Piece = {
       id: newId('p'),
       questionId: this.question.id,
@@ -394,6 +428,12 @@ export class Engine {
     this.speaking = false;
     this.inCommand = true;
     this.emit();
+    if (this.useLive) {
+      this.deps.live!.stop();
+      this.deps.live!.onBroken = () => void this.liveBroken();
+      this.deps.live!.startCommand();
+      return;
+    }
     if (!this.deps.capture || !this.deps.stt) return;
     if (this.listening) await this.deps.capture.pauseVad(); // submits partial dictation
     try {
@@ -407,6 +447,13 @@ export class Engine {
   async commandUp() {
     if (!this.inCommand) return;
     this.commandReleasedAt = performance.now();
+    if (this.useLive) {
+      const text = await this.deps.live!.stopCommand();
+      this.inCommand = false;
+      await this.runCommandText(text);
+      if (this.listening && this.useLive) this.deps.live!.start(this.language, (t) => { play('piece'); void this.dictateText(t); });
+      return;
+    }
     const clip = this.deps.capture ? await this.deps.capture.stopCommand() : null;
     if (!clip || !this.deps.stt) {
       this.inCommand = false;
@@ -430,6 +477,14 @@ export class Engine {
     }
     this.inCommand = false;
     await this.runCommandText(text);
+  }
+
+  private async liveBroken() {
+    this.listening = false;
+    await this.deps.capture?.stopDictation().catch(() => undefined);
+    this.inCommand = false;
+    this.emit();
+    await this.say("This browser's speech recognition is not working here. Type your answer in the text box instead.", 'error');
   }
 
   /** Execute a command from recognised or typed text. */

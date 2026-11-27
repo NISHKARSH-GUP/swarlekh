@@ -1,7 +1,9 @@
 // Stand-in for api.sarvam.ai in end-to-end tests. Returns scripted transcripts in order; TTS returns short silence.
 import http from 'node:http';
-const script = JSON.parse(process.env.FAKE_STT || '[]');
-let i = 0;
+// Scripted transcripts. Dictation (WAV from the VAD) and commands (webm from push-to-talk) have separate lists.
+const dictation = JSON.parse(process.env.FAKE_STT || '[]');
+const commands = JSON.parse(process.env.FAKE_STT_COMMANDS || '[]');
+let d = 0, c = 0;
 const silence = (() => {
   const n = 1600, b = Buffer.alloc(44 + n * 2);
   b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20);
@@ -12,13 +14,15 @@ http.createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c));
   req.on('end', () => {
+    if (req.url === '/__reset') { d = 0; c = 0; return res.end('ok'); }
     if (req.headers['api-subscription-key'] !== 'test-key') { res.writeHead(403); return res.end('{}'); }
     res.setHeader('content-type', 'application/json');
     if (req.url === '/speech-to-text') {
       const body = Buffer.concat(chunks).toString('latin1');
-      const t = script.length ? script[i++ % script.length] : 'Hello.';
+      const isCommand = body.includes('clip.webm') || body.includes('scratch that');
+      const t = isCommand ? (commands.length ? commands[c++ % commands.length] : 'Help.') : dictation.length ? dictation[d++ % dictation.length] : 'Hello.';
       console.log('[fake-sarvam] stt', body.includes('saaras:v4') ? 'model ok' : 'MODEL MISSING', '->', t);
-      return res.end(JSON.stringify({ request_id: `r${i}`, transcript: t, language_code: 'en-IN' }));
+      return res.end(JSON.stringify({ request_id: `r${d}-${c}`, transcript: t, language_code: 'en-IN' }));
     }
     if (req.url === '/text-to-speech') return res.end(JSON.stringify({ request_id: 't', audios: [silence] }));
     res.writeHead(404); res.end('{}');

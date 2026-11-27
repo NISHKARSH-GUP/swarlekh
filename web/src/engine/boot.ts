@@ -6,6 +6,7 @@ import { loadLocal, CURRENT_KEY, ServerSync } from './persist';
 import { SarvamStt, MockStt, type SttProvider } from '../speech/stt';
 import { SarvamTts, BrowserTts, SilentTts, type TtsProvider } from '../speech/tts';
 import { MicCapture } from '../speech/capture';
+import { BrowserLiveStt } from '../speech/browser-stt';
 
 export interface Health {
   ok: boolean;
@@ -89,6 +90,7 @@ export async function bootEngine(opts: { paperId?: string; sessionId?: string; m
     stt,
     tts,
     capture: opts.mock ? null : capture,
+    live: !opts.mock && !health.sarvam && BrowserLiveStt.exists() ? new BrowserLiveStt() : undefined,
     sync,
   });
   if (saved) engine.started = false;

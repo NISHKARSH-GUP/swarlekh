@@ -5,6 +5,8 @@ const wav = path.resolve('tests/e2e/assets/two-pieces.wav');
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60000,
+  workers: 1, // tests share one scripted fake recogniser
+  fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
@@ -19,7 +21,16 @@ export default defineConfig({
     {
       command: 'node tests/e2e/fake-sarvam.mjs',
       port: 3999,
-      env: { FAKE_STT: JSON.stringify(['Photosynthesis happens in the leaves.', 'It needs sun light.', 'Read sentence one.']) },
+      env: {
+        FAKE_STT: JSON.stringify(['Photosynthesis happens in the leaves.', 'It needs sun light.']),
+        FAKE_STT_COMMANDS: JSON.stringify(['Read sentence one.']),
+      },
+      reuseExistingServer: false,
+    },
+    {
+      command: 'node dist/server/index.js',
+      port: 3101, // no key: fallback drills
+      env: { PORT: '3101', SARVAM_API_KEY: '', DATA_DIR: 'test-results/data-nokey' },
       reuseExistingServer: false,
     },
     {
