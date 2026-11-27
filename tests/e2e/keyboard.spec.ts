@@ -59,7 +59,8 @@ test.describe('@container', () => {
       await page.keyboard.press(TAB);
       if (await page.evaluate(() => (document.activeElement as HTMLElement)?.tagName === 'SUMMARY')) break;
     }
-    await page.keyboard.press('Enter'); // open "Type instead"
+    // open "Type instead" if it is closed (with no recogniser available it is already open)
+    if (!(await page.evaluate(() => (document.activeElement?.parentElement as HTMLDetailsElement | null)?.open))) await page.keyboard.press('Enter');
     await page.keyboard.press(TAB);
     await page.keyboard.type('Cells divide. Xylem carries water.'); // contains X and C: must not trigger shortcuts
     await page.keyboard.press('Enter');
