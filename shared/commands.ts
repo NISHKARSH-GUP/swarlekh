@@ -188,6 +188,23 @@ export const MIN_CONFIDENCE = 0.75;
 export const MIN_CONFIDENCE_DESTRUCTIVE = 0.85;
 
 export function matchCommand(raw: string): MatchResult {
+  const whole = matchOne(raw);
+  if (whole.ok) return whole;
+  // "Read sentence 2. Read sentence 2." or "Um. Read sentence 2.": accept only if every
+  // matched segment agrees and nothing else in the clip looks like a different command.
+  const segs = raw.split(/[.?!।]+/).map((s) => s.trim()).filter(Boolean);
+  if (segs.length > 1) {
+    const hits = segs.map(matchOne).filter((r): r is Extract<MatchResult, { ok: true }> => r.ok);
+    const key = (r: Extract<MatchResult, { ok: true }>) => JSON.stringify(r.intent);
+    if (hits.length && hits.every((h) => key(h) === key(hits[0]))) {
+      const others = segs.filter((s) => !matchOne(s).ok && normalise(s).some((t) => !FILLER.has(t)));
+      if (others.length === 0) return { ...hits[0], heard: raw.trim() };
+    }
+  }
+  return whole;
+}
+
+function matchOne(raw: string): MatchResult {
   const heard = raw.trim();
   const tokens = normalise(heard);
   if (tokens.length === 0) return { ok: false, heard, reason: 'empty' };

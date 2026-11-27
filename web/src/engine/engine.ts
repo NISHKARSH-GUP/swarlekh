@@ -446,7 +446,7 @@ export class Engine {
       this.log('command-unmatched', heard);
       this.commit();
       const said = heard
-        ? `I heard "${heard}". I did not change anything. Say help for the list of commands.`
+        ? `I heard "${heard.replace(/[.?!।]+$/, '')}". I did not change anything. Say help for the list of commands.`
         : 'I did not hear a command.';
       return this.feedback(heard, said, false);
     }

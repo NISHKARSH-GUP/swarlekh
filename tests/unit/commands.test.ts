@@ -35,6 +35,12 @@ describe('command matcher', () => {
   it('spell strips "the word"', () => {
     expect(ok('spell the word photosynthesis')).toEqual({ type: 'spell', word: 'photosynthesis' });
   });
+  it('accepts a repeated command, rejects mixed ones', () => {
+    expect(ok('Read sentence 2. Read sentence 2.')).toEqual({ type: 'read_sentence', n: 2 });
+    expect(ok('Um. Scratch that.')).toEqual({ type: 'scratch' });
+    expect(matchCommand('Read sentence 2. Delete sentence 3.').ok).toBe(false);
+    expect(matchCommand('Delete sentence 2. The cell is alive.').ok).toBe(false);
+  });
   it('refuses unclear input rather than guessing', () => {
     expect(matchCommand('the cell is the basic unit of life').ok).toBe(false);
     expect(matchCommand('delete').ok).toBe(false);
