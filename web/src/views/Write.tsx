@@ -5,6 +5,7 @@ import { bootEngine, bootDemo, type Health } from '../engine/boot';
 import type { DemoDriver } from '../demo/demo';
 import { sentenceText, answerWords } from '../../../shared/document';
 import { KEYS } from '../config/keys';
+import { LANGUAGES, type LanguageCode } from '../../../shared/types';
 
 const STATE_LABEL: Record<UiState, string> = {
   idle: 'Idle',
@@ -245,6 +246,18 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
             Help <Key k={KEYS.help.label} />
           </button>
         </div>
+
+        {!driver && (
+          <div className="write-lang">
+            <label htmlFor="ans-lang">Answer language</label>
+            <select id="ans-lang" value={engine.language} disabled={engine.listening} onChange={(e) => engine.setLanguage(e.target.value as LanguageCode)}>
+              {LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>{l.name} ({l.native}){l.tested ? ' · tested' : ' · available, not yet tested'}</option>
+              ))}
+            </select>
+            {engine.language !== 'en-IN' && <p className="hint">Commands are recognised in English. Replace and spell work in English answers only for now.</p>}
+          </div>
+        )}
 
         <details className="typed" open={!ctx.health.sarvam || Boolean(engine.micError)}>
           <summary>Type instead</summary>

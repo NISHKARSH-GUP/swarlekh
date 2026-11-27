@@ -182,6 +182,11 @@ export class Engine {
     this.emit();
   }
 
+  setLanguage(code: LanguageCode) {
+    this.session.language = code;
+    this.commit();
+  }
+
   // ---------- lifecycle ----------
   async begin() {
     if (this.started) return;

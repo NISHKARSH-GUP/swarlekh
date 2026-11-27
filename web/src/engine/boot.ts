@@ -38,12 +38,14 @@ export function freshSession(paper: Paper): SessionState {
 
 export async function bootEngine(opts: { paperId?: string; sessionId?: string; mock?: boolean; fresh?: boolean }) {
   const health = await getHealth();
-  const paperId = opts.paperId ?? 'sample-science';
+  const paperId = opts.paperId ?? new URLSearchParams(window.location.search).get('paper') ?? 'sample-science';
   const paper: Paper = await (await fetch(`/api/papers/${paperId}`)).json();
 
   // restore: explicit id → local → server; newer copy wins
   let saved = null as ReturnType<typeof loadLocal>;
-  const sid = opts.fresh ? undefined : opts.sessionId ?? localStorage.getItem(CURRENT_KEY) ?? undefined;
+  let localNewer = false;
+  const explicitPaper = new URLSearchParams(window.location.search).has('paper');
+  const sid = opts.fresh || (explicitPaper && !opts.sessionId) ? undefined : opts.sessionId ?? localStorage.getItem(CURRENT_KEY) ?? undefined;
   if (sid) {
     saved = loadLocal(sid);
     try {
@@ -51,7 +53,8 @@ export async function bootEngine(opts: { paperId?: string; sessionId?: string; m
       if (r.ok) {
         const server = (await r.json()) as SessionState;
         if (!saved || server.updatedAt > saved.session.updatedAt) saved = { session: server, history: saved?.history };
-      }
+        else if (saved.session.updatedAt > server.updatedAt) localNewer = true;
+      } else if (r.status === 404 && saved) localNewer = true;
     } catch {
       /* offline: local copy is enough */
     }
@@ -89,6 +92,7 @@ export async function bootEngine(opts: { paperId?: string; sessionId?: string; m
     sync,
   });
   if (saved) engine.started = false;
+  if (localNewer) sync.scheduleSession(session); // the server missed the last edits (closed tab, offline)
   void engine.recoverPending();
   window.addEventListener('online', () => void engine.recoverPending());
   return { engine, health, restored: Boolean(saved) };

@@ -1,0 +1,322 @@
+// Supervisor side: papers, sessions, answer sheet with audio trail, log summary, export, delete.
+// No login in this prototype (stated in the README).
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Paper, SessionState, LanguageCode } from '../../../shared/types';
+import { LANGUAGES } from '../../../shared/types';
+import { parseQuestions } from '../../../shared/paper';
+import { summarise, summaryCsv, fmtDuration } from '../../../shared/summary';
+import { sentenceText, answerWords } from '../../../shared/document';
+import { deleteSessionAudio, forgetLocal } from '../engine/persist';
+
+function useJson<T>(url: string | null) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!url) return;
+    fetch(url)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
+      .then(setData)
+      .catch((e) => setError(String(e)));
+  }, [url, tick]);
+  return { data, error, reload: () => setTick((t) => t + 1) };
+}
+
+const dt = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const langName = (c: string) => LANGUAGES.find((l) => l.code === c)?.name ?? c;
+
+function SupHeader({ title }: { title: string }) {
+  return (
+    <header className="sup-header">
+      <a href="/" className="brand">Swarlekh</a>
+      <nav aria-label="Supervisor">
+        <a href="/supervisor">Sessions and papers</a>
+        <a href="/supervisor/paper/new">New paper</a>
+      </nav>
+      <span className="sup-title">{title}</span>
+    </header>
+  );
+}
+
+export function SupervisorHome() {
+  const papers = useJson<Paper[]>('/api/papers');
+  const sessions = useJson<SessionState[]>('/api/sessions');
+  const byId = useMemo(() => new Map((papers.data ?? []).map((p) => [p.id, p])), [papers.data]);
+  return (
+    <>
+      <SupHeader title="Supervisor" />
+      <main id="main" className="page wide">
+        <h1>Supervisor</h1>
+        <p className="lede">Start a session on a paper, follow it live, and read, hear and export the answers afterwards. There is no login in this prototype.</p>
+
+        <section aria-labelledby="papers-h">
+          <div className="section-head">
+            <h2 id="papers-h">Papers</h2>
+            <a className="btn" href="/supervisor/paper/new">New paper</a>
+          </div>
+          {papers.error && <p role="alert">Could not load papers.</p>}
+          <table className="table">
+            <thead><tr><th scope="col">Title</th><th scope="col">Language</th><th scope="col">Questions</th><th scope="col">Time</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {(papers.data ?? []).map((p) => (
+                <tr key={p.id}>
+                  <td>{p.title}</td>
+                  <td>{langName(p.language)}</td>
+                  <td>{p.questions.length}</td>
+                  <td>{p.durationMin} min + {p.extraTimeMin} extra</td>
+                  <td><a className="btn small" href={`/write?paper=${encodeURIComponent(p.id)}&new`}>Start a session<span className="sr-only"> on {p.title}</span></a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section aria-labelledby="sessions-h">
+          <h2 id="sessions-h">Sessions</h2>
+          {sessions.data?.length === 0 && <p>No sessions yet.</p>}
+          {sessions.error && <p role="alert">Could not load sessions.</p>}
+          {!!sessions.data?.length && (
+            <table className="table">
+              <thead><tr><th scope="col">Started</th><th scope="col">Paper</th><th scope="col">Answered</th><th scope="col">Words</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
+              <tbody>
+                {sessions.data.map((s) => {
+                  const p = byId.get(s.paperId);
+                  const answered = p ? p.questions.filter((q) => s.answers[q.id]?.sentences.length).length : 0;
+                  const words = p ? p.questions.reduce((n, q) => n + (s.answers[q.id] ? answerWords(s.answers[q.id]) : 0), 0) : 0;
+                  return (
+                    <tr key={s.id}>
+                      <td>{dt(s.startedAt ?? s.createdAt)}</td>
+                      <td>{p?.title ?? s.paperId}</td>
+                      <td>{p ? `${answered} of ${p.questions.length}` : '–'}</td>
+                      <td>{words}</td>
+                      <td>{s.submitted ? 'Submitted' : 'In progress'}</td>
+                      <td><a href={`/supervisor/session/${s.id}`}>Open answer sheet<span className="sr-only"> for session started {dt(s.startedAt ?? s.createdAt)}</span></a></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </section>
+      </main>
+    </>
+  );
+}
+
+export function NewPaper() {
+  const [title, setTitle] = useState('');
+  const [language, setLanguage] = useState<LanguageCode>('en-IN');
+  const [duration, setDuration] = useState(60);
+  const [extra, setExtra] = useState(20);
+  const [block, setBlock] = useState('');
+  const [status, setStatus] = useState<string | null>(null);
+  const questions = parseQuestions(block);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || questions.length === 0) {
+      setStatus('Add a title and at least one question.');
+      return;
+    }
+    const id = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'paper'}-${Date.now().toString(36)}`;
+    const paper: Paper = { id, title: title.trim(), language, durationMin: duration, extraTimeMin: extra, questions };
+    const r = await fetch('/api/papers', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(paper) });
+    if (r.ok) window.location.href = '/supervisor';
+    else setStatus('Could not save the paper.');
+  };
+  return (
+    <>
+      <SupHeader title="New paper" />
+      <main id="main" className="page narrow">
+        <h1>New paper</h1>
+        <form className="form" onSubmit={save}>
+          <label htmlFor="p-title">Title</label>
+          <input id="p-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+
+          <label htmlFor="p-lang">Answer language</label>
+          <select id="p-lang" value={language} onChange={(e) => setLanguage(e.target.value as LanguageCode)}>
+            {LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>{l.name} ({l.native}) · {l.tested ? 'tested' : 'available, not yet tested'}</option>
+            ))}
+          </select>
+
+          <div className="row">
+            <div>
+              <label htmlFor="p-dur">Duration (minutes)</label>
+              <input id="p-dur" type="number" min={1} max={600} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
+            </div>
+            <div>
+              <label htmlFor="p-extra">Extra time (minutes)</label>
+              <input id="p-extra" type="number" min={0} max={600} value={extra} onChange={(e) => setExtra(Number(e.target.value))} />
+            </div>
+          </div>
+
+          <label htmlFor="p-q">Questions, one per line</label>
+          <p className="hint" id="p-q-hint">Marks and word limit are optional at the end: <code>(5 marks, 120 words)</code>, <code>[3]</code> or <code>| 5 | 120</code>.</p>
+          <textarea id="p-q" aria-describedby="p-q-hint" rows={8} value={block} onChange={(e) => setBlock(e.target.value)} />
+
+          {questions.length > 0 && (
+            <section aria-label="Preview">
+              <h2>Preview</h2>
+              <ol className="preview">
+                {questions.map((q) => (
+                  <li key={q.id}>{q.text} <span className="meta">· {q.marks} mark{q.marks === 1 ? '' : 's'}{q.wordLimit ? ` · about ${q.wordLimit} words` : ''}</span></li>
+                ))}
+              </ol>
+            </section>
+          )}
+          {status && <p role="alert">{status}</p>}
+          <button className="btn primary" type="submit">Save paper</button>
+        </form>
+      </main>
+    </>
+  );
+}
+
+function AudioTrail({ sessionId, pieceIds }: { sessionId: string; pieceIds: string[] }) {
+  const ref = useRef<HTMLAudioElement | null>(null);
+  const [state, setState] = useState<'idle' | 'playing' | 'missing'>('idle');
+  const ids = pieceIds.filter(Boolean);
+  if (!ids.length) return <span className="meta">typed</span>;
+  const play = async () => {
+    ref.current?.pause();
+    setState('playing');
+    for (const id of ids) {
+      const a = new Audio(`/api/sessions/${sessionId}/audio/${id}`);
+      ref.current = a;
+      const ok = await new Promise<boolean>((res) => {
+        a.onended = () => res(true);
+        a.onerror = () => res(false);
+        a.play().catch(() => res(false));
+      });
+      if (!ok) {
+        setState('missing');
+        return;
+      }
+    }
+    setState('idle');
+  };
+  return (
+    <button className="btn small" onClick={() => void play()} aria-label={state === 'missing' ? 'Recording not available' : 'Play the recording behind this sentence'}>
+      {state === 'playing' ? 'Playing…' : state === 'missing' ? 'No audio' : 'Play'}
+    </button>
+  );
+}
+
+export function SessionSheet({ id }: { id: string }) {
+  const sess = useJson<SessionState>(`/api/sessions/${encodeURIComponent(id)}`);
+  const paper = useJson<Paper>(sess.data ? `/api/papers/${encodeURIComponent(sess.data.paperId)}` : null);
+  const [errs, setErrs] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (sess.data?.review?.uncorrectedErrors !== undefined) setErrs(String(sess.data.review.uncorrectedErrors));
+  }, [sess.data]);
+
+  if (sess.error) return (<><SupHeader title="Answer sheet" /><main id="main" className="page narrow"><h1>Session not found</h1><p><a href="/supervisor">Back to sessions</a></p></main></>);
+  if (!sess.data || !paper.data) return <main id="main" className="page narrow" aria-busy="true"><p>Loading…</p></main>;
+  const s = sess.data;
+  const p = paper.data;
+  const m = summarise(p, s);
+
+  const saveReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = errs === '' ? undefined : Number(errs);
+    const r = await fetch(`/api/sessions/${s.id}/review`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ uncorrectedErrors: n }) });
+    setMsg(r.ok ? 'Saved.' : 'Could not save.');
+    sess.reload();
+  };
+  const download = (name: string, body: string, type: string) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([body], { type }));
+    a.download = name;
+    a.click();
+  };
+  const del = async () => {
+    const r = await fetch(`/api/sessions/${s.id}`, { method: 'DELETE' });
+    if (r.ok) {
+      forgetLocal(s.id);
+      await deleteSessionAudio(s.id);
+      window.location.href = '/supervisor';
+    } else setMsg('Could not delete.');
+  };
+
+  return (
+    <>
+      <SupHeader title="Answer sheet" />
+      <main id="main" className="page wide sheet-page">
+        <div className="print-head">
+          <p className="eyebrow">Answer sheet · {s.submitted ? 'Submitted' : 'In progress'}</p>
+          <h1>{p.title}</h1>
+          <p className="meta">Session {s.id} · started {dt(s.startedAt ?? s.createdAt)} · {langName(s.language ?? p.language)} · written by dictation with Swarlekh. No text was generated or reworded by the tool.</p>
+        </div>
+
+        <div className="no-print actions">
+          <button className="btn" onClick={() => window.print()}>Print or save as PDF</button>
+          <button className="btn" onClick={() => download(`swarlekh-${s.id}-benchmark.csv`, summaryCsv(p, s), 'text/csv')}>Download benchmark (CSV)</button>
+          <button className="btn" onClick={() => download(`swarlekh-${s.id}.json`, JSON.stringify({ paper: p, session: s, summary: m }, null, 2), 'application/json')}>Download full log (JSON)</button>
+        </div>
+
+        <section aria-labelledby="sum-h" className="summary">
+          <h2 id="sum-h">Session log</h2>
+          <dl className="stats-grid">
+            <div><dt>Time taken</dt><dd>{fmtDuration(m.totalMs)}</dd></div>
+            <div><dt>Dictating</dt><dd>{fmtDuration(m.dictatingMs)}</dd></div>
+            <div><dt>Reviewing and editing</dt><dd>{fmtDuration(m.reviewingEditingMs)} ({Math.round(m.editingShare * 100)}%)</dd></div>
+            <div><dt>Words</dt><dd>{m.words}</dd></div>
+            <div><dt>Words per minute</dt><dd>{m.wordsPerMinute}</dd></div>
+            <div><dt>Corrections</dt><dd>{m.corrections}</dd></div>
+            <div><dt>Commands not understood</dt><dd>{m.unmatchedCommands}</dd></div>
+            <div><dt>Questions answered</dt><dd>{m.questionsAnswered} of {m.questions}</dd></div>
+            <div><dt>Feedback time (median / 95th)</dt><dd>{m.feedbackMedianMs === null ? '–' : `${m.feedbackMedianMs} / ${m.feedbackP95Ms} ms`}</dd></div>
+            <div><dt>Uncorrected errors</dt><dd>{m.uncorrectedErrors ?? 'not yet reviewed'}</dd></div>
+          </dl>
+          <form className="no-print inline-form" onSubmit={saveReview}>
+            <label htmlFor="unc">Uncorrected errors, counted by reading the sheet</label>
+            <input id="unc" type="number" min={0} value={errs} onChange={(e) => setErrs(e.target.value)} />
+            <button className="btn small" type="submit">Save</button>
+            {msg && <span role="status">{msg}</span>}
+          </form>
+        </section>
+
+        {p.questions.map((q) => {
+          const a = s.answers[q.id];
+          const words = a ? answerWords(a) : 0;
+          return (
+            <section key={q.id} className="answer-block" aria-labelledby={`h-${q.id}`}>
+              <h2 id={`h-${q.id}`}>Question {q.number} <span className="meta">· {q.marks} mark{q.marks === 1 ? '' : 's'}{q.wordLimit ? ` · limit about ${q.wordLimit} words` : ''} · {words} words written</span></h2>
+              <p className="question-text">{q.text}</p>
+              {!a?.sentences.length ? (
+                <p className="meta">Not answered.</p>
+              ) : (
+                <ol className="sentences">
+                  {a.sentences.map((sn, i) => (
+                    <li key={sn.id} className={`${sn.paragraphBreak ? 'para' : ''} ${sn.point ? 'point' : ''}`}>
+                      <span className="num" aria-hidden="true">{i + 1}</span>
+                      <span className="text">{sentenceText(sn)}</span>
+                      <span className="no-print trail"><AudioTrail sessionId={s.id} pieceIds={[...new Set(sn.parts.map((x) => x.pieceId ?? ''))]} /></span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          );
+        })}
+
+        <section className="no-print danger" aria-labelledby="del-h">
+          <h2 id="del-h">Delete this session</h2>
+          <p>Removes the answers, the log and every audio recording for this session from the server and this browser. This cannot be undone.</p>
+          {!confirmDelete ? (
+            <button className="btn danger-btn" onClick={() => setConfirmDelete(true)}>Delete this session and its audio</button>
+          ) : (
+            <div role="alertdialog" aria-labelledby="del-confirm" className="confirm">
+              <p id="del-confirm"><strong>Delete permanently?</strong></p>
+              <button className="btn danger-btn" onClick={() => void del()} autoFocus>Yes, delete</button>
+              <button className="btn" onClick={() => setConfirmDelete(false)}>Cancel</button>
+            </div>
+          )}
+        </section>
+      </main>
+    </>
+  );
+}

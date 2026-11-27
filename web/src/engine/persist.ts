@@ -83,7 +83,30 @@ export class ServerSync {
   onStatus?: (online: boolean, pending: number) => void;
   private uploading = new Set<string>();
 
-  constructor(private enabled = true) {}
+  constructor(private enabled = true) {
+    if (enabled && typeof window !== 'undefined') {
+      // the debounce must never lose the last edit when the page closes or reloads
+      const flush = () => this.flushNow();
+      window.addEventListener('pagehide', flush);
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush());
+    }
+  }
+
+  /** Send the latest state immediately; survives page unload (keepalive). */
+  flushNow() {
+    const s = this.latest;
+    if (!s || !this.timer) return;
+    clearTimeout(this.timer);
+    this.timer = null;
+    const body = JSON.stringify(s);
+    // keepalive bodies are capped at 64 KB; larger sessions resync on next load (boot compares versions)
+    void fetch(`/api/sessions/${s.id}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body,
+      keepalive: body.length < 60000,
+    }).catch(() => undefined);
+  }
 
   scheduleSession(s: SessionState) {
     this.latest = s;
@@ -102,6 +125,7 @@ export class ServerSync {
         body: JSON.stringify(s),
       });
       if (!r.ok) throw new Error(String(r.status));
+      this.timer = null;
       this.setOnline(true);
       this.backoff = 1000;
     } catch {

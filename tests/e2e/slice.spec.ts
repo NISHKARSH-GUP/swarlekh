@@ -41,5 +41,16 @@ test('walking slice: listen, pause-cut, transcribe, read back, edit by command',
   // refresh restores exactly
   await page.reload();
   await expect(page.locator('.sentences li[data-n="2"] .text')).toHaveText('It needs sunlight.');
+  // audio trail: every dictated sentence has its recording on the server
+  const sid = new URL(page.url()).searchParams.get('session')!;
+  await page.goto(`/supervisor/session/${sid}`);
+  await expect(page.getByText('It needs sunlight.')).toBeVisible();
+  const session = await (await page.request.get(`/api/sessions/${sid}`)).json();
+  for (const pid of session.pieceOrder) {
+    const r = await page.request.get(`/api/sessions/${sid}/audio/${pid}`);
+    expect(r.status()).toBe(200);
+    expect((await r.body()).subarray(0, 4).toString()).toBe('RIFF');
+  }
+  await page.getByRole('button', { name: 'Play the recording behind this sentence' }).first().click();
   console.log(logs.filter((l) => /error/i.test(l)).join('\n'));
 });

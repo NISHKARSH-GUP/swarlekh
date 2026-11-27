@@ -87,6 +87,20 @@ app.put(
     res.json(await store.saveSession(s));
   }),
 );
+app.post(
+  '/api/sessions/:id/review',
+  wrap(async (req, res) => {
+    const s = await store.getSession(String(req.params.id));
+    if (!s) return res.status(404).json({ error: 'not_found' });
+    const n = req.body?.uncorrectedErrors;
+    s.review = {
+      uncorrectedErrors: Number.isInteger(n) && n >= 0 ? n : undefined,
+      note: typeof req.body?.note === 'string' ? req.body.note.slice(0, 2000) : s.review?.note,
+    };
+    await store.saveSession({ ...s, updatedAt: Math.max(s.updatedAt + 1, Date.now()) });
+    res.json(s.review);
+  }),
+);
 app.delete(
   '/api/sessions/:id',
   wrap(async (req, res) => {
