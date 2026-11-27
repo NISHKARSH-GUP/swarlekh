@@ -27,7 +27,8 @@ function Waveform() {
     }
   });
   return (
-    <svg className="wf" viewBox={`0 0 ${x} ${h + 18}`} aria-hidden="true">
+    // equal space above and below the bars, so the bars' midline is the drawing's midline (lines up with the pill)
+    <svg className="wf" viewBox={`0 -18 ${x} ${h + 36}`} aria-hidden="true">
       {rects}
       {ticks.map((t, i) => (
         <g key={i} className="wf-cut">
