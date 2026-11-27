@@ -12,3 +12,4 @@ playwright-report
 .claude/
 CLAUDE.md
 CLAUDE.local.md
+.vscode/
