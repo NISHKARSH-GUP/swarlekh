@@ -1,5 +1,5 @@
 // Hosted demo: speech uses the creator's key by default, metered against a budget; visitors may use their own.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 const BASE = 'http://localhost:3102';
 

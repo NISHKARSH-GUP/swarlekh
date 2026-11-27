@@ -1,6 +1,6 @@
 // Fault drills: network cut mid-dictation, refresh mid-answer, microphone denied, key missing.
 // Each drill checks that no audio or text is lost.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // The fake microphone loops one recording (two sentences, then ~30 s of silence) from browser launch; a test
 // that starts mid-silence must be able to wait for the next loop.

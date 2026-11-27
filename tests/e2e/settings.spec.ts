@@ -1,5 +1,5 @@
 // Speech key page.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 const BASE = 'http://localhost:3101'; // server started with no key, pointed at the fake Sarvam
 

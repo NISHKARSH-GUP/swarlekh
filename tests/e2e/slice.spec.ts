@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // The fake microphone loops one recording (two sentences, then ~30 s of silence) from browser launch; a test
 // that starts mid-silence must be able to wait for the next loop.

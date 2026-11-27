@@ -101,6 +101,7 @@ export async function bootEngine(opts: { paperId?: string; sessionId?: string; m
     sync,
   });
   if (saved) engine.started = false;
+  (window as unknown as { swarlekhCapture?: MicCapture }).swarlekhCapture = capture; // for cross-browser tests
   if (localNewer) sync.scheduleSession(session); // the server missed the last edits (closed tab, offline)
   // pre-fetch speech only on keys the visitor controls: on the creator's shared key, every page view would cost credits
   if (health.sarvam && !opts.mock && (!health.shared || getBrowserKey())) engine.prefetchSpeech();

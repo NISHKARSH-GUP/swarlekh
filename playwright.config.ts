@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 import path from 'node:path';
 
 const wav = path.resolve('tests/e2e/assets/two-pieces.wav');
@@ -10,12 +10,38 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: process.env.BASE_URL || 'http://localhost:3100',
-    launchOptions: {
-      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, '--autoplay-policy=no-user-gesture-required'],
-    },
-    permissions: ['microphone'],
     trace: 'retain-on-failure',
   },
+  projects: [
+    {
+      // everything, including the real microphone path with Chromium's fake audio device
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: {
+          args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, '--autoplay-policy=no-user-gesture-required'],
+        },
+        permissions: ['microphone'],
+      },
+    },
+    {
+      // Firefox: the screens, demo, accessibility and keys, plus the speech building blocks (fake microphone)
+      name: 'firefox',
+      testMatch: /(container|demo|keyboard|supervisor|settings|capabilities)\.spec\.ts/,
+      use: {
+        ...devices['Desktop Firefox'],
+        launchOptions: {
+          firefoxUserPrefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true, 'media.autoplay.default': 0, 'media.volume_scale': '0.0' },
+        },
+      },
+    },
+    {
+      // WebKit (Safari's engine): same set
+      name: 'webkit',
+      testMatch: /(container|demo|keyboard|supervisor|settings|capabilities)\.spec\.ts/,
+      use: { ...devices['Desktop Safari'] },
+    },
+  ],
   webServer: process.env.BASE_URL ? undefined : [
     {
       command: 'node tests/e2e/fake-sarvam.mjs',

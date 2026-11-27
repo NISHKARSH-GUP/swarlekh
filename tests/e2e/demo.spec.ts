@@ -1,9 +1,9 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import { settled } from './settle';
+import { settled, axeCrashesHere } from './settle';
 
 test.describe('@container', () => {
-  test('demo runs to the end with no key and no microphone, and catches a recognition error', async ({ page, context }) => {
+  test('demo runs to the end with no key and no microphone, and catches a recognition error', async ({ page, context, browserName }) => {
     await context.clearPermissions(); // no microphone permission at all
     const said: string[] = [];
     await page.exposeFunction('__caption', (t: string) => said.push(t));
@@ -28,8 +28,9 @@ test.describe('@container', () => {
     expect(said.some((t) => t.startsWith('Submitted.'))).toBe(true);
     // nothing was saved
     expect(await page.evaluate(() => localStorage.length)).toBe(0);
+    if (axeCrashesHere(browserName)) return;
     await settled(page);
-      const axe = await new AxeBuilder({ page }).analyze();
+    const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
   });
 });

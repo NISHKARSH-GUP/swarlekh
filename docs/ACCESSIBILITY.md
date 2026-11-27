@@ -5,6 +5,7 @@
 | Check | Where | What it proves |
 |---|---|---|
 | axe-core, no serious or critical issues | `tests/e2e/container.spec.ts`, `demo.spec.ts`, `supervisor.spec.ts` | Covers the main screen, student view, demo, supervisor list, new paper form and answer sheet. |
+| Three browsers | `playwright.config.ts` projects | The screens, demo, keyboard, supervisor, key page and speech capabilities run in Chromium, Firefox and WebKit (Safari's engine). In Chromium and Firefox the microphone path is checked with a fake microphone. WebKit's microphone is checked by hand (row 13 below). |
 | Keyboard-only pass | `tests/e2e/keyboard.spec.ts` | Every visible control on every screen is reachable with Tab and shows a focus ring at least 2 px wide. The student loop runs with keys alone: Space, Esc and H work, and typing X or C in a text field does not trigger the shortcuts. |
 | No speech while listening | `tests/e2e/drills.spec.ts` (network drill) | While the student is dictating, problems appear as a sound and a caption. They are spoken only after listening stops, so no words are lost. |
 | Reduced motion | `web/src/styles/app.css` | All animation is off under `prefers-reduced-motion`. State is still shown by text and icon. |
@@ -32,6 +33,7 @@ Use Safari or Chrome on macOS with VoiceOver on (Cmd+F5). Write down a pass or f
 | 9 | Open "Type instead", type a sentence and press Enter | The sentence is added. Letters typed in the box do not trigger the shortcuts | |
 | 10 | Open `/supervisor` and go through the table with VO+arrows | Column headers are announced for each cell | |
 | 11 | Open an answer sheet and activate "Play" on a sentence | The recording plays. If there is no audio, the button says "No audio" | |
+| 13 | **Safari microphone:** open `/write?new` in Safari, allow the microphone, press Space and dictate two sentences, then hold C and say "read sentence 1" | Both sentences appear and the command works. Playwright's WebKit has no fake microphone, so this is the one browser check done by hand | |
 | 12 | Activate "Delete this session and its audio" | A confirmation appears and focus moves to "Yes, delete" | |
 
 Results go here, with the date and the VoiceOver version.

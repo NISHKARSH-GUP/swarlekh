@@ -119,6 +119,7 @@ There is no login in this prototype. Anyone who can reach the server can open `/
 
 ## Evidence
 
+- **Browsers:** tests run in Chromium, Firefox and WebKit (Safari's engine). The microphone path is checked automatically in Chromium and Firefox, and by hand in Safari.
 - **CI:** every push runs `docker compose up` on a clean runner with no secrets. It then waits for port 3000, checks the main screen, and runs the unit tests, the demo test, accessibility checks, the fault drills and the walking-slice test. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 - **Golden set:** 78 clips (every command twice, 15 English and 10 Hindi dictation sentences) went through Sarvam once. The raw responses are saved in `fixtures/responses`, and the tests replay them for free. Results are in [`docs/GOLDEN_REPORT.md`](docs/GOLDEN_REPORT.md). Targets were fixed before measuring:
   - at least 90% of commands matched

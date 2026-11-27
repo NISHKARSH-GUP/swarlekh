@@ -42,10 +42,10 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Install Chromium for Playwright
-        run: npx playwright install --with-deps chromium
+      - name: Install Chromium, Firefox and WebKit for Playwright
+        run: npx playwright install --with-deps chromium firefox webkit
 
-      - name: Browser tests against the container (demo mode, no key, no microphone)
+      - name: Browser tests against the container in Chromium, Firefox and WebKit (demo mode, no key, no microphone)
         env:
           BASE_URL: http://localhost:3000
         run: npx playwright test --grep @container

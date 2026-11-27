@@ -1,5 +1,5 @@
 // Keyboard-only pass: every interactive element on every screen is reachable with Tab and shows a visible focus ring.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { settled } from './settle';
 
@@ -7,16 +7,23 @@ const SCREENS = ['/', '/demo?silent', '/write?new', '/supervisor', '/supervisor/
 
 test.describe('@container', () => {
   for (const path of SCREENS) {
-    test(`keyboard-only: ${path}`, async ({ page }) => {
+    test(`keyboard-only: ${path}`, async ({ page, browserName }) => {
+      // Safari moves through links and buttons with Option+Tab unless "Press Tab to highlight each item" is on
+      const TAB = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
       await page.goto(path);
       await page.waitForLoadState('networkidle');
-      await page.locator('body').click({ position: { x: 1, y: 1 } }); // start from the top of the page
+      // start from the top of the document (a click would move the start point past the first link in Firefox)
+      await page.evaluate(() => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        window.getSelection()?.removeAllRanges();
+        window.scrollTo(0, 0);
+      });
       const interactive = await page.locator('a[href], button:not([disabled]), input, select, textarea, summary').evaluateAll(
         (els) => els.filter((e) => (e as HTMLElement).checkVisibility()).length,
       );
       const seen = new Set<string>();
       for (let i = 0; i < interactive + 5; i++) {
-        await page.keyboard.press('Tab');
+        await page.keyboard.press(TAB);
         const info = await page.evaluate(() => {
           const el = document.activeElement as HTMLElement | null;
           if (!el || el === document.body) return null;
@@ -36,7 +43,8 @@ test.describe('@container', () => {
     });
   }
 
-  test('student view works with the keyboard alone', async ({ page }) => {
+  test('student view works with the keyboard alone', async ({ page, browserName }) => {
+    const TAB = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
     await page.goto('/write?new');
     await page.getByRole('button', { name: /Begin/ }).waitFor();
     await page.keyboard.press('Space'); // begin
@@ -48,11 +56,11 @@ test.describe('@container', () => {
     await page.keyboard.press('Escape');
     // reach the typed command box by Tab only, and shortcuts are off while typing in it
     for (let i = 0; i < 20; i++) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(TAB);
       if (await page.evaluate(() => (document.activeElement as HTMLElement)?.tagName === 'SUMMARY')) break;
     }
     await page.keyboard.press('Enter'); // open "Type instead"
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(TAB);
     await page.keyboard.type('Cells divide. Xylem carries water.'); // contains X and C: must not trigger shortcuts
     await page.keyboard.press('Enter');
     await expect(page.locator('.sentences li .text')).toHaveText(['Cells divide.', 'Xylem carries water.']);
