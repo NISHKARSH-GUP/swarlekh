@@ -1,0 +1,38 @@
+import { test, expect } from '@playwright/test';
+
+// Real microphone path with a fake audio device: VAD cuts pieces at pauses → WAV → server proxy → answer.
+test('walking slice: listen, pause-cut, transcribe, read back, edit by command', async ({ page }) => {
+  const logs: string[] = [];
+  page.on('console', (m) => logs.push(m.text()));
+  await page.goto('/write?new');
+  await expect(page.getByRole('button', { name: /Begin/ })).toBeVisible();
+  await page.keyboard.press('Space'); // begin: intro + question
+  await expect(page.getByTestId('caption')).toContainText('Question 1 of 3');
+  await page.keyboard.press('Space'); // start listening
+  await expect(page.getByRole('status')).toContainText('Listening');
+  // two pieces separated by a 2 s pause in the fake mic audio
+  await expect(page.locator('.sentences li[data-n="2"]')).toBeVisible({ timeout: 30000 });
+  await page.keyboard.press('Space'); // stop
+  await expect(page.getByTestId('caption')).toContainText('Stopped. You added:');
+  await expect(page.locator('.sentences li[data-n="1"] .text')).toHaveText('Photosynthesis happens in the leaves.');
+
+  await page.getByText('Type instead').click();
+  const cmd = page.getByRole('textbox', { name: 'Command' });
+  await cmd.fill('replace sun light with sunlight');
+  await cmd.press('Enter');
+  await expect(page.getByTestId('caption')).toContainText('Replaced "sun light" with "sunlight" in sentence 2.');
+  await cmd.fill('read sentence to');
+  await cmd.press('Enter');
+  await expect(page.getByTestId('caption')).toHaveText('Sentence 2. It needs sunlight.');
+  await cmd.fill('scratch that');
+  await cmd.press('Enter');
+  await expect(page.getByTestId('caption')).toContainText('Scratched:');
+  await expect(page.locator('.sentences li[data-n="2"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.sentences li[data-n="2"]')).toBeVisible();
+
+  // refresh restores exactly
+  await page.reload();
+  await expect(page.locator('.sentences li[data-n="2"] .text')).toHaveText('It needs sunlight.');
+  console.log(logs.filter((l) => /error/i.test(l)).join('\n'));
+});

@@ -20,6 +20,8 @@
     "multer": "^2.5.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
     "@ricky0123/vad-web": "^0.0.31",
     "@types/express": "^5.0.6",
     "@types/multer": "^2.3.0",

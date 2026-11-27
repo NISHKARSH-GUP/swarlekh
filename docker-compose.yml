@@ -1,0 +1,14 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false # runs with no .env and no keys
+    volumes:
+      - swarlekh-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  swarlekh-data:

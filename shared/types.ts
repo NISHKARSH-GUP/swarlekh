@@ -81,4 +81,9 @@ export interface SessionState {
   pieces: Record<string, Piece>;
   log: LogEvent[];
   submitted: boolean;
+  startedAt?: number; // timer start (first intro)
+  announced?: string[]; // timer announcements already spoken
+  pieceOrder?: string[]; // capture order, for "scratch that"
+  metrics?: { feedbackMs: { kind: 'command' | 'piece'; ms: number }[] };
+  language?: LanguageCode; // answer language chosen by the student
 }

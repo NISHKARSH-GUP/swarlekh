@@ -24,7 +24,13 @@ export interface EditResult {
  * Append a transcribed piece. If the previous sentence has no end mark, the first fragment
  * continues it (people pause mid-sentence). `insertAt` places new sentences at that index.
  */
-export function appendPiece(answer: Answer, pieceId: string, text: string, insertAt?: number): { answer: Answer; added: number[] } {
+export function appendPiece(
+  answer: Answer,
+  pieceId: string,
+  text: string,
+  opts: { insertAt?: number; breakKind?: 'paragraph' | 'point' } = {},
+): { answer: Answer; added: number[] } {
+  const { insertAt, breakKind } = opts;
   const frags = splitSentences(text);
   if (frags.length === 0) return { answer, added: [] };
   const sentences = answer.sentences.map((s) => ({ ...s, parts: [...s.parts] }));
@@ -32,12 +38,17 @@ export function appendPiece(answer: Answer, pieceId: string, text: string, inser
   const added: number[] = [];
   let k = 0;
   const prev = sentences[at - 1];
-  if (insertAt === undefined && prev && !TERMINATED.test(sentenceText(prev))) {
+  if (insertAt === undefined && !breakKind && prev && !TERMINATED.test(sentenceText(prev))) {
     prev.parts.push({ pieceId, text: frags[0] });
     added.push(at); // 1-based number of the continued sentence
     k = 1;
   }
-  const fresh: Sentence[] = frags.slice(k).map((t) => ({ id: newId('s'), parts: [{ pieceId, text: t }] }));
+  const fresh: Sentence[] = frags.slice(k).map((t, j) => ({
+    id: newId('s'),
+    parts: [{ pieceId, text: t }],
+    ...(j === 0 && breakKind === 'paragraph' ? { paragraphBreak: true } : {}),
+    ...(j === 0 && breakKind === 'point' ? { point: true } : {}),
+  }));
   sentences.splice(at, 0, ...fresh);
   fresh.forEach((_, j) => added.push(at + j + 1));
   return { answer: { ...answer, sentences }, added };
@@ -129,14 +140,6 @@ export function replaceText(answer: Answer, from: string, to: string, inSentence
     return { ...s, parts };
   });
   return { answer: { ...answer, sentences }, changed: true, say: `Replaced "${fromClean}" with "${toClean}" in sentence ${target}.` };
-}
-
-export function setBreak(answer: Answer, kind: 'paragraph' | 'point', beforeIndex: number): Answer {
-  // marks the sentence at beforeIndex (0-based) as starting a paragraph/point; applied when it arrives
-  const sentences = answer.sentences.map((s, i) =>
-    i === beforeIndex ? { ...s, ...(kind === 'paragraph' ? { paragraphBreak: true } : { point: true }) } : s,
-  );
-  return { ...answer, sentences };
 }
 
 /** Undo/redo over whole-answer snapshots. Simple, exact, and cheap at exam-answer sizes. */

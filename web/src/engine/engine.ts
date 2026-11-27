@@ -1,0 +1,663 @@
+// The writing engine: state machine, command execution, persistence hooks. No React in here,
+// so tests and the scripted demo can drive it directly.
+import type { Answer, LanguageCode, Paper, Piece, SessionState } from '../../../shared/types';
+import { cleanText, wordCount } from '../../../shared/cleanup';
+import { matchCommand, COMMAND_KEYTERMS, normalise, type Intent } from '../../../shared/commands';
+import { readNumber } from '../../../shared/numbers';
+import {
+  appendPiece, removePiece, deleteSentence, replaceText, sentenceText, answerWords, noSuchSentence, newId, History,
+} from '../../../shared/document';
+import { KeyNotSetError, NetworkError, type SttProvider } from '../speech/stt';
+import type { TtsProvider } from '../speech/tts';
+import { play } from '../speech/sounds';
+import { saveLocal, putAudio, getAudio, type ServerSync, type Saved } from './persist';
+
+export type UiState = 'idle' | 'listening' | 'command' | 'speaking';
+
+export interface Caption {
+  id: number;
+  text: string;
+  kind: 'say' | 'error';
+}
+export interface LastCommand {
+  heard: string;
+  said: string;
+  undoable: boolean;
+}
+
+export interface CaptureLike {
+  startDictation(): Promise<void>;
+  stopDictation(): Promise<void>;
+  pauseVad(): Promise<void>;
+  resumeVad(): Promise<void>;
+  startCommand(): Promise<void>;
+  stopCommand(): Promise<Blob | null>;
+}
+
+export interface EngineDeps {
+  paper: Paper;
+  session: SessionState;
+  history?: Saved['history'];
+  stt: SttProvider | null; // null → typed input only
+  tts: TtsProvider;
+  capture: CaptureLike | null;
+  sync: ServerSync;
+  now?: () => number;
+}
+
+type Answers = Record<string, Answer>;
+
+const HELP_SHORT =
+  'Press Space to start or stop listening. Hold C and say a command, then let go. ' +
+  'X scratches the last piece. Escape stops me talking. ' +
+  'You can say: read my answer, read sentence 2, scratch that, delete sentence 2, replace a word with another word, ' +
+  'undo, next question, time left, word count, and submit. Say "what can I say" for the full list.';
+
+export const HELP_FULL = [
+  'Navigate: next question, previous question, go to question 2, repeat the question.',
+  'Review: read my answer, read sentence 2, read the last sentence, read from sentence 2, read that back, spell a word.',
+  'Edit: scratch that, delete sentence 2, delete the last sentence, replace one word with another, add after sentence 2, new paragraph, new point, undo, redo.',
+  'Status: time left, word count, which questions are unanswered.',
+  'Finish: submit, then confirm or cancel.',
+  'Replace and spell work in English answers only for now.',
+];
+
+export class Engine {
+  paper: Paper;
+  session: SessionState;
+  history: History<Answers>;
+  listening = false;
+  inCommand = false;
+  speaking = false;
+  captions: Caption[] = [];
+  lastCommand: LastCommand | null = null;
+  pending: Piece[] = []; // pieces captured but not yet appended
+  keyMissing = false;
+  micError: string | null = null;
+  started = false;
+
+  private deps: EngineDeps;
+  private chain: Promise<void> = Promise.resolve();
+  private addedThisRun: string[] = []; // sentence ids added since listening started
+  private insertAt: number | undefined;
+  private nextBreak: 'paragraph' | 'point' | undefined;
+  private pendingReplace: { from: string; to: string } | null = null;
+  private pendingSubmit = false;
+  private listeners = new Set<() => void>();
+  private captionId = 0;
+  private commandReleasedAt = 0;
+  private lastSpoken = '';
+  private ticker: ReturnType<typeof setInterval> | null = null;
+
+  constructor(deps: EngineDeps) {
+    this.deps = deps;
+    this.paper = deps.paper;
+    this.session = deps.session;
+    this.session.pieceOrder ??= [];
+    this.session.metrics ??= { feedbackMs: [] };
+    this.session.announced ??= [];
+    this.history = History.from<Answers>(deps.history, 100);
+    for (const q of this.paper.questions) this.session.answers[q.id] ??= { questionId: q.id, sentences: [] };
+    if (!deps.stt) this.keyMissing = true;
+  }
+
+  // ---------- observation ----------
+  subscribe(fn: () => void) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+  private emit() {
+    this.listeners.forEach((f) => f());
+  }
+  private now() {
+    return (this.deps.now ?? Date.now)();
+  }
+
+  get state(): UiState {
+    if (this.inCommand) return 'command';
+    if (this.speaking) return 'speaking';
+    if (this.listening) return 'listening';
+    return 'idle';
+  }
+  get question() {
+    return this.paper.questions[this.session.currentQuestion];
+  }
+  get answer(): Answer {
+    return this.session.answers[this.question.id];
+  }
+  get language(): LanguageCode {
+    return this.session.language ?? this.paper.language;
+  }
+  get timeLeftMs(): number | null {
+    if (!this.session.startedAt) return null;
+    const total = (this.paper.durationMin + this.paper.extraTimeMin) * 60000;
+    return Math.max(0, this.session.startedAt + total - this.now());
+  }
+
+  /** Persist after every change: locally at once, to the server debounced. */
+  private commit() {
+    this.session.updatedAt = this.now();
+    saveLocal({ session: this.session, history: this.history.toJSON() });
+    this.deps.sync.scheduleSession(this.session);
+    this.emit();
+  }
+  private log(type: SessionState['log'][number]['type'], detail?: string) {
+    this.session.log.push({ t: this.now(), type, detail });
+  }
+
+  // ---------- speech out ----------
+  async say(text: string, kind: Caption['kind'] = 'say') {
+    this.captions = [...this.captions.slice(-5), { id: ++this.captionId, text, kind }];
+    this.lastSpoken = text;
+    if (this.commandReleasedAt) {
+      this.session.metrics!.feedbackMs.push({ kind: 'command', ms: Math.round(performance.now() - this.commandReleasedAt) });
+      this.commandReleasedAt = 0;
+    }
+    this.deps.tts.stop();
+    this.speaking = true;
+    this.log('speak-start');
+    this.emit();
+    await this.deps.capture?.pauseVad(); // never hear ourselves
+    try {
+      await this.deps.tts.speak(text, this.speechLang(text), 1);
+    } finally {
+      this.speaking = false;
+      this.log('speak-end');
+      if (this.listening && !this.inCommand) await this.deps.capture?.resumeVad();
+      this.emit();
+    }
+  }
+  private speechLang(text: string): LanguageCode {
+    // read Devanagari etc. with the answer language voice; fixed English prompts in English
+    return /[^\u0000-ɏ -⁯]/.test(text) ? this.language : 'en-IN';
+  }
+  stopSpeech() {
+    this.deps.tts.stop();
+    this.speaking = false;
+    this.emit();
+  }
+
+  // ---------- lifecycle ----------
+  async begin() {
+    if (this.started) return;
+    this.started = true;
+    const first = !this.session.startedAt;
+    if (first) this.session.startedAt = this.now();
+    this.startTicker();
+    this.commit();
+    const q = this.question;
+    const intro = first
+      ? `Welcome to ${this.paper.title}. You have ${this.paper.durationMin + this.paper.extraTimeMin} minutes. ` +
+        'Press Space to start listening and Space again to stop. Hold C to say a command. Press H for help. '
+      : 'Welcome back. Your answers are restored. ';
+    await this.say(`${intro}${this.describeQuestion(q.number - 1)}`);
+  }
+
+  private startTicker() {
+    this.ticker ??= setInterval(() => this.tick(), 1000);
+  }
+  dispose() {
+    if (this.ticker) clearInterval(this.ticker);
+    this.deps.tts.stop();
+  }
+  private tick() {
+    const left = this.timeLeftMs;
+    if (left === null) return;
+    const total = (this.paper.durationMin + this.paper.extraTimeMin) * 60000;
+    const marks: [string, number, string][] = [
+      ['half', total / 2, 'Half the time is left.'],
+      ['10', 10 * 60000, '10 minutes left.'],
+      ['5', 5 * 60000, '5 minutes left.'],
+      ['1', 60000, '1 minute left.'],
+    ];
+    for (const [id, at, text] of marks) {
+      if (left <= at && left > at - 5000 && total > at && !this.session.announced!.includes(id)) {
+        this.session.announced!.push(id);
+        this.commit();
+        void this.say(text);
+      }
+    }
+    this.emit();
+  }
+
+  describeQuestion(i: number) {
+    const q = this.paper.questions[i];
+    const limit = q.wordLimit ? `, about ${q.wordLimit} words` : '';
+    return `Question ${q.number} of ${this.paper.questions.length}, ${q.marks} mark${q.marks === 1 ? '' : 's'}${limit}. ${q.text}`;
+  }
+
+  // ---------- listening ----------
+  async toggleListening() {
+    if (this.listening) return this.stopListening();
+    return this.startListening();
+  }
+
+  async startListening() {
+    if (this.listening || this.session.submitted) return;
+    if (!this.started) this.started = true, this.startTicker(), (this.session.startedAt ??= this.now());
+    this.stopSpeech();
+    if (!this.deps.capture || !this.deps.stt) {
+      await this.say(
+        this.micError
+          ? 'The microphone is not available. Type your answer in the text box instead.'
+          : 'Speech recognition is not set up. Type your answer in the text box instead.',
+        'error',
+      );
+      return;
+    }
+    this.listening = true;
+    this.addedThisRun = [];
+    this.log('listen-start');
+    play('on');
+    this.emit();
+    try {
+      await this.deps.capture.startDictation();
+    } catch {
+      this.listening = false;
+      this.emit();
+    }
+  }
+
+  async stopListening() {
+    if (!this.listening) return;
+    this.listening = false;
+    this.log('listen-stop');
+    this.emit();
+    await this.deps.capture?.stopDictation(); // submits the piece in progress
+    play('off');
+    await this.chain; // wait for every piece to be transcribed and appended
+    this.insertAt = undefined;
+    const added = this.addedThisRun
+      .map((id) => this.answer.sentences.find((s) => s.id === id))
+      .filter(Boolean)
+      .map((s) => sentenceText(s!));
+    this.commit();
+    await this.say(added.length ? `Stopped. You added: ${added.join(' ')}` : 'Stopped. Nothing was added.');
+  }
+
+  /** Called by capture for each piece cut at a pause. Audio is saved before transcription. */
+  onPiece(wav: Blob, durationMs: number, endedAt = performance.now()) {
+    const piece: Piece = {
+      id: newId('p'),
+      questionId: this.question.id,
+      createdAt: this.now(),
+      durationMs,
+      status: 'saved',
+    };
+    this.session.pieces[piece.id] = piece;
+    this.pending = [...this.pending, piece];
+    this.commit();
+    void putAudio({ pieceId: piece.id, sessionId: this.session.id, blob: wav, uploaded: false }).then(() =>
+      this.deps.sync.uploadAudio(this.session.id, piece.id, wav),
+    );
+    play('piece');
+    const job = this.transcribeWithRetry(piece, wav);
+    this.chain = this.chain.then(async () => {
+      const text = await job;
+      if (text !== null) this.appendTranscript(piece, text);
+      this.session.metrics!.feedbackMs.push({ kind: 'piece', ms: Math.round(performance.now() - endedAt) });
+      this.pending = this.pending.filter((p) => p.id !== piece.id);
+      this.commit();
+    });
+  }
+
+  /** Typed dictation (fallback) and the scripted demo use this path. */
+  dictateText(text: string) {
+    const piece: Piece = { id: newId('p'), questionId: this.question.id, createdAt: this.now(), durationMs: 0, status: 'done' };
+    this.session.pieces[piece.id] = piece;
+    this.chain = this.chain.then(() => {
+      this.appendTranscript(piece, text);
+      this.commit();
+    });
+    return this.chain;
+  }
+
+  private async transcribeWithRetry(piece: Piece, wav: Blob): Promise<string | null> {
+    piece.status = 'transcribing';
+    this.emit();
+    const keyterms = questionKeyterms(this.paper.questions.find((q) => q.id === piece.questionId)?.text ?? '');
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const r = await this.deps.stt!.transcribe(wav, { kind: 'dictation', language: this.language, keyterms });
+        piece.status = 'done';
+        return r.text;
+      } catch (e) {
+        if (e instanceof KeyNotSetError) {
+          piece.status = 'failed';
+          this.keyMissing = true;
+          void this.say('Speech recognition key is not set. Your audio is saved. Type your answer instead.', 'error');
+          return null;
+        }
+        // network: keep the audio, retry with backoff; never drop the piece
+        piece.status = 'failed';
+        this.emit();
+        if (attempt === 1) void this.say('Connection lost. Your audio is saved and will be written when the connection returns.', 'error');
+        await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** attempt, 10000)));
+        piece.status = 'transcribing';
+        if (!(e instanceof NetworkError) && attempt > 6) return null;
+      }
+    }
+  }
+
+  private appendTranscript(piece: Piece, raw: string) {
+    const text = cleanText(raw);
+    piece.text = text;
+    if (!text) return;
+    const ans = this.session.answers[piece.questionId];
+    const before = this.session.answers;
+    const { answer, added } = appendPiece(ans, piece.id, text, { insertAt: this.insertAt, breakKind: this.nextBreak });
+    this.nextBreak = undefined;
+    if (this.insertAt !== undefined) this.insertAt += added.length;
+    this.session.answers = { ...this.session.answers, [piece.questionId]: answer };
+    this.history.push('dictation', before, this.session.answers);
+    this.session.pieceOrder!.push(piece.id);
+    for (const n of added) {
+      const id = answer.sentences[n - 1]?.id;
+      if (id && !this.addedThisRun.includes(id)) this.addedThisRun.push(id);
+    }
+    this.log('piece', `${wordCount(text)} words`);
+  }
+
+  /** Restore pieces whose audio was saved but whose text never arrived (refresh, crash, offline). */
+  async recoverPending() {
+    const stuck = Object.values(this.session.pieces).filter((p) => p.status !== 'done' && !p.text);
+    for (const p of stuck) {
+      const row = await getAudio(p.id);
+      if (!row || !this.deps.stt) continue;
+      this.pending = [...this.pending, p];
+      const job = this.transcribeWithRetry(p, row.blob);
+      this.chain = this.chain.then(async () => {
+        const text = await job;
+        if (text !== null) this.appendTranscript(p, text);
+        this.pending = this.pending.filter((x) => x.id !== p.id);
+        this.commit();
+      });
+    }
+    await this.deps.sync.retryAudio(this.session.id);
+    await this.chain;
+  }
+
+  // ---------- commands ----------
+  async commandDown() {
+    if (this.inCommand) return;
+    this.deps.tts.stop();
+    this.speaking = false;
+    this.inCommand = true;
+    this.emit();
+    if (!this.deps.capture || !this.deps.stt) return;
+    if (this.listening) await this.deps.capture.pauseVad(); // submits partial dictation
+    try {
+      await this.deps.capture.startCommand();
+    } catch {
+      this.inCommand = false;
+      this.emit();
+    }
+  }
+
+  async commandUp() {
+    if (!this.inCommand) return;
+    this.commandReleasedAt = performance.now();
+    const clip = this.deps.capture ? await this.deps.capture.stopCommand() : null;
+    if (!clip || !this.deps.stt) {
+      this.inCommand = false;
+      this.emit();
+      if (!this.deps.stt) await this.say('Speech recognition is not set up. Type the command in the command box.', 'error');
+      else await this.say('I did not hear a command.');
+      return;
+    }
+    let text = '';
+    try {
+      const r = await this.deps.stt.transcribe(clip, { kind: 'command', language: 'en-IN', keyterms: COMMAND_KEYTERMS });
+      text = r.text;
+    } catch (e) {
+      this.inCommand = false;
+      this.emit();
+      await this.say(
+        e instanceof KeyNotSetError ? 'Speech recognition key is not set.' : 'I could not reach speech recognition. Try again.',
+        'error',
+      );
+      return;
+    }
+    this.inCommand = false;
+    await this.runCommandText(text);
+  }
+
+  /** Execute a command from recognised or typed text. */
+  async runCommandText(text: string) {
+    await this.chain; // edits apply after pending dictation lands
+    const heard = text.trim();
+
+    if (this.pendingReplace) {
+      const tokens = normalise(heard);
+      if (tokens.some((t) => t === 'cancel' || t === 'no')) {
+        this.pendingReplace = null;
+        return this.feedback(heard, 'Cancelled. Nothing changed.', false);
+      }
+      const n = tokens.map((_, i) => readNumber(tokens, i)).find(Boolean);
+      if (n) {
+        const { from, to } = this.pendingReplace;
+        this.pendingReplace = null;
+        return this.edit(heard, 'replace', () => replaceText(this.answer, from, to, n.value));
+      }
+    }
+
+    const m = matchCommand(heard);
+    if (!m.ok) {
+      this.log('command-unmatched', heard);
+      this.commit();
+      const said = heard
+        ? `I heard "${heard}". I did not change anything. Say help for the list of commands.`
+        : 'I did not hear a command.';
+      return this.feedback(heard, said, false);
+    }
+    this.log('command', m.intent.type);
+    return this.execute(m.intent, heard);
+  }
+
+  private async feedback(heard: string, said: string, undoable: boolean) {
+    this.lastCommand = { heard, said, undoable };
+    this.commit();
+    await this.say(said);
+  }
+
+  private async edit(heard: string, label: string, fn: () => { answer: Answer; say: string; changed: boolean; needsChoice?: unknown }) {
+    const before = this.session.answers;
+    const r = fn();
+    if (r.changed) {
+      this.session.answers = { ...this.session.answers, [this.question.id]: r.answer };
+      this.history.push(label, before, this.session.answers);
+      this.log('edit', label);
+    }
+    return this.feedback(heard, r.say, r.changed);
+  }
+
+  private wordLevelAllowed() {
+    return this.language === 'en-IN';
+  }
+
+  async execute(intent: Intent, heard: string = intent.type) {
+    const a = this.answer;
+    const S = a.sentences;
+    const read = (n: number) => (n >= 1 && n <= S.length ? `Sentence ${n}. ${sentenceText(S[n - 1])}` : noSuchSentence(a, n));
+
+    if (this.pendingSubmit && intent.type !== 'confirm' && intent.type !== 'cancel') this.pendingSubmit = false;
+
+    switch (intent.type) {
+      case 'scratch': {
+        const order = this.session.pieceOrder!;
+        for (let i = order.length - 1; i >= 0; i--) {
+          const pid = order[i];
+          const qid = this.session.pieces[pid]?.questionId;
+          if (qid !== this.question.id) continue;
+          const r = removePiece(a, pid);
+          if (!r.removedText) continue;
+          return this.edit(heard, 'scratch', () => ({ answer: r.answer, changed: true, say: `Scratched: ${r.removedText}` }));
+        }
+        return this.feedback(heard, 'There is nothing to scratch.', false);
+      }
+      case 'delete_sentence':
+        return this.edit(heard, 'delete', () => deleteSentence(a, intent.n));
+      case 'delete_last':
+        return S.length
+          ? this.edit(heard, 'delete', () => deleteSentence(a, S.length))
+          : this.feedback(heard, 'The answer is empty.', false);
+      case 'replace': {
+        if (!this.wordLevelAllowed()) return this.feedback(heard, 'Replace works in English answers only for now.', false);
+        const r = replaceText(a, intent.from, intent.to);
+        if (r.needsChoice) this.pendingReplace = { from: intent.from, to: intent.to };
+        return this.edit(heard, 'replace', () => r);
+      }
+      case 'undo': {
+        const e = this.history.undo();
+        if (!e) return this.feedback(heard, 'Nothing to undo.', false);
+        this.session.answers = e.before;
+        return this.feedback(heard, `Undid ${e.label}.`, false);
+      }
+      case 'redo': {
+        const e = this.history.redo();
+        if (!e) return this.feedback(heard, 'Nothing to redo.', false);
+        this.session.answers = e.after;
+        return this.feedback(heard, `Redid ${e.label}.`, false);
+      }
+      case 'read_sentence':
+        return this.feedback(heard, read(intent.n), false);
+      case 'read_last':
+        return this.feedback(heard, S.length ? read(S.length) : 'The answer is empty.', false);
+      case 'read_from':
+        return this.feedback(
+          heard,
+          intent.n >= 1 && intent.n <= S.length ? S.slice(intent.n - 1).map((s, i) => `${intent.n + i}. ${sentenceText(s)}`).join(' ') : noSuchSentence(a, intent.n),
+          false,
+        );
+      case 'read_answer':
+        return this.feedback(
+          heard,
+          S.length ? `${S.length} sentence${S.length === 1 ? '' : 's'}. ` + S.map((s, i) => `${i + 1}. ${sentenceText(s)}`).join(' ') : 'The answer is empty.',
+          false,
+        );
+      case 'read_back': {
+        const last = [...this.session.pieceOrder!].reverse().map((id) => this.session.pieces[id]).find((p) => p?.questionId === this.question.id && p.text);
+        return this.feedback(heard, last?.text ? `Last piece: ${last.text}` : 'Nothing has been captured yet.', false);
+      }
+      case 'spell': {
+        if (!this.wordLevelAllowed()) return this.feedback(heard, 'Spell works in English answers only for now.', false);
+        const w = closestWord(intent.word, S.map(sentenceText).join(' ')) ?? intent.word;
+        return this.feedback(heard, `${w}: ${[...w].join(', ')}.`, false);
+      }
+      case 'add_after': {
+        if (intent.n < 0 || intent.n > S.length) return this.feedback(heard, noSuchSentence(a, intent.n), false);
+        this.insertAt = intent.n;
+        return this.feedback(heard, `New dictation will go after sentence ${intent.n}. Press Space to dictate.`, false);
+      }
+      case 'new_paragraph':
+        this.nextBreak = 'paragraph';
+        return this.feedback(heard, 'New paragraph.', false);
+      case 'new_point':
+        this.nextBreak = 'point';
+        return this.feedback(heard, 'New point.', false);
+      case 'next_question':
+      case 'prev_question':
+      case 'goto_question': {
+        const n = this.paper.questions.length;
+        const target =
+          intent.type === 'next_question' ? this.session.currentQuestion + 1 :
+          intent.type === 'prev_question' ? this.session.currentQuestion - 1 : intent.n - 1;
+        if (target < 0 || target >= n) {
+          return this.feedback(heard, intent.type === 'next_question' ? 'This is the last question.' : intent.type === 'prev_question' ? 'This is the first question.' : `There is no question ${target + 1}. The paper has ${n} questions.`, false);
+        }
+        if (this.listening) await this.stopListening();
+        this.session.currentQuestion = target;
+        this.insertAt = undefined;
+        this.log('nav', String(target + 1));
+        return this.feedback(heard, this.describeQuestion(target), false);
+      }
+      case 'repeat_question':
+        return this.feedback(heard, this.describeQuestion(this.session.currentQuestion), false);
+      case 'time_left':
+        return this.feedback(heard, formatTimeLeft(this.timeLeftMs), false);
+      case 'word_count': {
+        const w = answerWords(a);
+        const lim = this.question.wordLimit ? ` The limit is about ${this.question.wordLimit}.` : '';
+        return this.feedback(heard, `${w} word${w === 1 ? '' : 's'} in this answer.${lim}`, false);
+      }
+      case 'unanswered': {
+        const un = this.paper.questions.filter((q) => !this.session.answers[q.id]?.sentences.length).map((q) => q.number);
+        return this.feedback(heard, un.length ? `Unanswered: question${un.length > 1 ? 's' : ''} ${un.join(', ')}.` : 'All questions have an answer.', false);
+      }
+      case 'submit': {
+        if (this.listening) await this.stopListening();
+        const un = this.paper.questions.filter((q) => !this.session.answers[q.id]?.sentences.length).length;
+        const words = this.paper.questions.reduce((t, q) => t + answerWords(this.session.answers[q.id]), 0);
+        this.pendingSubmit = true;
+        return this.feedback(heard, `You answered ${this.paper.questions.length - un} of ${this.paper.questions.length} questions, ${words} words in total. Say confirm to submit, or cancel to keep writing.`, false);
+      }
+      case 'confirm':
+        if (!this.pendingSubmit) return this.feedback(heard, 'There is nothing to confirm.', false);
+        this.pendingSubmit = false;
+        this.session.submitted = true;
+        this.log('submit');
+        return this.feedback(heard, 'Submitted. Your answers are saved. You can stop now.', false);
+      case 'cancel':
+        if (this.pendingReplace) this.pendingReplace = null;
+        if (this.pendingSubmit) this.pendingSubmit = false;
+        return this.feedback(heard, 'Cancelled.', false);
+      case 'help':
+        return this.feedback(heard, heard.toLowerCase().includes('what') ? HELP_FULL.join(' ') : HELP_SHORT, false);
+      case 'stop':
+        this.stopSpeech();
+        return;
+    }
+  }
+
+  async undoLast() {
+    return this.execute({ type: 'undo' }, 'Undo button');
+  }
+  async help() {
+    return this.feedback('help', HELP_SHORT, false);
+  }
+  repeatLastSpoken() {
+    return this.lastSpoken;
+  }
+}
+
+const STOP = new Set(['the', 'and', 'what', 'which', 'with', 'from', 'that', 'this', 'their', 'there', 'describe', 'explain', 'name']);
+export function questionKeyterms(q: string): string[] {
+  const out: string[] = [];
+  for (const w of q.split(/[^\p{L}\p{N}-]+/u)) {
+    const k = w.trim();
+    if (k.length >= 5 && !STOP.has(k.toLowerCase()) && !out.some((o) => o.toLowerCase() === k.toLowerCase())) out.push(k);
+  }
+  return out.slice(0, 50);
+}
+
+function closestWord(target: string, text: string): string | null {
+  const t = target.toLowerCase();
+  let best: string | null = null;
+  let bestD = 3;
+  for (const w of text.split(/[^\p{L}\p{N}'-]+/u).filter(Boolean)) {
+    const d = lev(w.toLowerCase(), t);
+    if (d < bestD) (bestD = d), (best = w);
+  }
+  return best;
+}
+function lev(a: string, b: string) {
+  const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let p = d[0];
+    d[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const t = d[j];
+      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1));
+      p = t;
+    }
+  }
+  return d[b.length];
+}
+
+export function formatTimeLeft(ms: number | null) {
+  if (ms === null) return 'The timer has not started.';
+  const m = Math.floor(ms / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  if (ms === 0) return 'Time is up.';
+  return m ? `${m} minute${m === 1 ? '' : 's'}${s ? ` ${s} seconds` : ''} left.` : `${s} seconds left.`;
+}

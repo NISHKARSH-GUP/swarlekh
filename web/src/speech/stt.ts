@@ -1,0 +1,60 @@
+// Speech-to-text providers behind one interface.
+import type { LanguageCode } from '../../../shared/types';
+
+export interface SttRequest {
+  kind: 'command' | 'dictation';
+  language: LanguageCode;
+  keyterms: string[];
+}
+export interface SttResponse {
+  text: string;
+  ms: number;
+  raw?: unknown;
+}
+export interface SttProvider {
+  name: 'sarvam' | 'mock';
+  transcribe(audio: Blob, req: SttRequest): Promise<SttResponse>;
+}
+
+export class KeyNotSetError extends Error {}
+export class NetworkError extends Error {}
+
+export class SarvamStt implements SttProvider {
+  name = 'sarvam' as const;
+  async transcribe(audio: Blob, req: SttRequest): Promise<SttResponse> {
+    const fd = new FormData();
+    fd.append('file', audio, audio.type.includes('wav') ? 'clip.wav' : 'clip.webm');
+    fd.append('language', req.language);
+    fd.append('kind', req.kind);
+    fd.append('keyterms', JSON.stringify(req.keyterms));
+    let res: Response;
+    try {
+      res = await fetch('/api/stt', { method: 'POST', body: fd });
+    } catch (e) {
+      throw new NetworkError(String(e));
+    }
+    if (res.status === 503) throw new KeyNotSetError('key_not_set');
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new NetworkError(body.message || `STT ${res.status}`);
+    }
+    return res.json();
+  }
+}
+
+/** Returns scripted text in order. Used by tests, fixtures replay and the demo. */
+export class MockStt implements SttProvider {
+  name = 'mock' as const;
+  private queue: { text: string; delayMs?: number }[] = [];
+  constructor(script: (string | { text: string; delayMs?: number })[] = []) {
+    this.push(...script);
+  }
+  push(...items: (string | { text: string; delayMs?: number })[]) {
+    for (const i of items) this.queue.push(typeof i === 'string' ? { text: i } : i);
+  }
+  async transcribe(): Promise<SttResponse> {
+    const next = this.queue.shift() ?? { text: '' };
+    if (next.delayMs) await new Promise((r) => setTimeout(r, next.delayMs));
+    return { text: next.text, ms: next.delayMs ?? 0 };
+  }
+}

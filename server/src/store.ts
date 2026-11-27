@@ -1,0 +1,71 @@
+// JSON file store. Chosen over SQLite to avoid native builds in Docker (see docs/DECISIONS.md).
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import type { Paper, SessionState } from '../../shared/types';
+import { SAMPLE_PAPER } from '../../shared/sample-paper';
+
+const DATA = path.resolve(process.env.DATA_DIR || 'data');
+const SAFE = /^[A-Za-z0-9_-]{1,80}$/;
+export const safeId = (id: string) => {
+  if (!SAFE.test(id)) throw Object.assign(new Error('bad id'), { status: 400 });
+  return id;
+};
+
+async function writeAtomic(file: string, data: string | Buffer) {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  await fs.writeFile(tmp, data);
+  await fs.rename(tmp, file);
+}
+async function readJson<T>(file: string): Promise<T | null> {
+  try {
+    return JSON.parse(await fs.readFile(file, 'utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function listPapers(): Promise<Paper[]> {
+  const dir = path.join(DATA, 'papers');
+  await fs.mkdir(dir, { recursive: true });
+  const files = (await fs.readdir(dir)).filter((f) => f.endsWith('.json'));
+  const papers = (await Promise.all(files.map((f) => readJson<Paper>(path.join(dir, f))))).filter(Boolean) as Paper[];
+  if (!papers.find((p) => p.id === SAMPLE_PAPER.id)) papers.unshift(SAMPLE_PAPER);
+  return papers;
+}
+export async function getPaper(id: string): Promise<Paper | null> {
+  if (id === SAMPLE_PAPER.id) return (await readJson<Paper>(path.join(DATA, 'papers', `${id}.json`))) ?? SAMPLE_PAPER;
+  return readJson<Paper>(path.join(DATA, 'papers', `${safeId(id)}.json`));
+}
+export async function savePaper(p: Paper) {
+  await writeAtomic(path.join(DATA, 'papers', `${safeId(p.id)}.json`), JSON.stringify(p, null, 2));
+}
+
+export async function listSessions(): Promise<SessionState[]> {
+  const dir = path.join(DATA, 'sessions');
+  await fs.mkdir(dir, { recursive: true });
+  const files = (await fs.readdir(dir)).filter((f) => f.endsWith('.json'));
+  const all = (await Promise.all(files.map((f) => readJson<SessionState>(path.join(dir, f))))).filter(Boolean) as SessionState[];
+  return all.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+export const getSession = (id: string) => readJson<SessionState>(path.join(DATA, 'sessions', `${safeId(id)}.json`));
+export async function saveSession(s: SessionState) {
+  const cur = await getSession(s.id);
+  if (cur && cur.updatedAt > s.updatedAt) return cur; // never overwrite newer with older
+  await writeAtomic(path.join(DATA, 'sessions', `${safeId(s.id)}.json`), JSON.stringify(s));
+  return s;
+}
+export async function deleteSession(id: string) {
+  await fs.rm(path.join(DATA, 'sessions', `${safeId(id)}.json`), { force: true });
+  await fs.rm(path.join(DATA, 'audio', safeId(id)), { recursive: true, force: true });
+}
+
+const audioPath = (sid: string, pid: string) => path.join(DATA, 'audio', safeId(sid), `${safeId(pid)}.wav`);
+export const saveAudio = (sid: string, pid: string, buf: Buffer) => writeAtomic(audioPath(sid, pid), buf);
+export async function readAudio(sid: string, pid: string): Promise<Buffer | null> {
+  try {
+    return await fs.readFile(audioPath(sid, pid));
+  } catch {
+    return null;
+  }
+}

@@ -1,0 +1,95 @@
+// Pick providers by what actually works, restore or create the session, wire capture to the engine.
+import type { Paper, SessionState } from '../../../shared/types';
+import { newId } from '../../../shared/document';
+import { Engine } from './engine';
+import { loadLocal, CURRENT_KEY, ServerSync } from './persist';
+import { SarvamStt, MockStt, type SttProvider } from '../speech/stt';
+import { SarvamTts, BrowserTts, SilentTts, type TtsProvider } from '../speech/tts';
+import { MicCapture } from '../speech/capture';
+
+export interface Health {
+  ok: boolean;
+  sarvam: boolean;
+}
+
+export async function getHealth(): Promise<Health> {
+  try {
+    const r = await fetch('/api/health');
+    return await r.json();
+  } catch {
+    return { ok: false, sarvam: false };
+  }
+}
+
+export function freshSession(paper: Paper): SessionState {
+  const now = Date.now();
+  return {
+    id: newId('sess'),
+    paperId: paper.id,
+    createdAt: now,
+    updatedAt: now,
+    currentQuestion: 0,
+    answers: {},
+    pieces: {},
+    log: [],
+    submitted: false,
+  };
+}
+
+export async function bootEngine(opts: { paperId?: string; sessionId?: string; mock?: boolean; fresh?: boolean }) {
+  const health = await getHealth();
+  const paperId = opts.paperId ?? 'sample-science';
+  const paper: Paper = await (await fetch(`/api/papers/${paperId}`)).json();
+
+  // restore: explicit id → local → server; newer copy wins
+  let saved = null as ReturnType<typeof loadLocal>;
+  const sid = opts.fresh ? undefined : opts.sessionId ?? localStorage.getItem(CURRENT_KEY) ?? undefined;
+  if (sid) {
+    saved = loadLocal(sid);
+    try {
+      const r = await fetch(`/api/sessions/${sid}`);
+      if (r.ok) {
+        const server = (await r.json()) as SessionState;
+        if (!saved || server.updatedAt > saved.session.updatedAt) saved = { session: server, history: saved?.history };
+      }
+    } catch {
+      /* offline: local copy is enough */
+    }
+  }
+  if (saved && saved.session.paperId !== paper.id) saved = null;
+  const session = saved?.session ?? freshSession(paper);
+
+  const stt: SttProvider | null = opts.mock ? new MockStt() : health.sarvam ? new SarvamStt() : null;
+  const browser: TtsProvider = BrowserTts.available() ? new BrowserTts() : new SilentTts(40);
+  const tts: TtsProvider = opts.mock ? new SilentTts(0) : health.sarvam ? new SarvamTts(browser) : browser;
+
+  const sync = new ServerSync(true);
+  let engine!: Engine;
+  const capture = new MicCapture({
+    onSpeechStart: () => {},
+    onPiece: (wav, ms, endedAt) => engine.onPiece(wav, ms, endedAt),
+    onError: (kind) => {
+      engine.micError = kind;
+      engine.listening = false;
+      void engine.say(
+        kind === 'denied'
+          ? 'Microphone access was denied. Allow the microphone for this site, or type your answer in the text box.'
+          : 'No microphone was found. Type your answer in the text box.',
+        'error',
+      );
+    },
+  });
+  engine = new Engine({
+    paper,
+    session,
+    history: saved?.history,
+    stt,
+    tts,
+    capture: opts.mock ? null : capture,
+    sync,
+  });
+  if (saved) engine.started = false;
+  void engine.recoverPending();
+  window.addEventListener('online', () => void engine.recoverPending());
+  return { engine, health, restored: Boolean(saved) };
+}
