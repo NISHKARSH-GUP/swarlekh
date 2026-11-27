@@ -83,6 +83,7 @@ export class Engine {
   private listeners = new Set<() => void>();
   private captionId = 0;
   private commandReleasedAt = 0;
+  private commandDownAt = 0;
   private lastSpoken = '';
   private ticker: ReturnType<typeof setInterval> | null = null;
 
@@ -396,14 +397,14 @@ export class Engine {
     const keyterms = questionKeyterms(this.paper.questions.find((q) => q.id === piece.questionId)?.text ?? '');
     for (let attempt = 0; ; attempt++) {
       try {
-        const r = await this.deps.stt!.transcribe(wav, { kind: 'dictation', language: this.language, keyterms });
+        const r = await this.deps.stt!.transcribe(wav, { kind: 'dictation', language: this.language, keyterms, seconds: piece.durationMs / 1000 });
         piece.status = 'done';
         return r.text;
       } catch (e) {
         if (e instanceof KeyNotSetError) {
           piece.status = 'failed';
           this.keyMissing = true;
-          this.notify('Speech recognition key is not set. Your audio is saved. Type your answer instead.');
+          this.notify(`${keyProblem((e as Error).message)} Your audio is saved.`);
           return null;
         }
         // network: keep the audio, retry with backoff; never drop the piece
@@ -461,6 +462,7 @@ export class Engine {
     this.deps.tts.stop();
     this.speaking = false;
     this.inCommand = true;
+    this.commandDownAt = performance.now();
     this.emit();
     if (this.useLive) {
       this.deps.live!.stop();
@@ -498,17 +500,13 @@ export class Engine {
     }
     let text = '';
     try {
-      const r = await this.deps.stt.transcribe(clip, { kind: 'command', language: 'en-IN', keyterms: COMMAND_KEYTERMS });
+      const r = await this.deps.stt.transcribe(clip, { kind: 'command', language: 'en-IN', keyterms: COMMAND_KEYTERMS, seconds: (performance.now() - this.commandDownAt) / 1000 });
       text = r.text;
     } catch (e) {
       this.inCommand = false;
       this.emit();
       await this.say(
-        e instanceof KeyNotSetError
-          ? e.message === 'key_rejected'
-            ? 'Sarvam rejected the key saved in this browser. Check it on the Speech key page.'
-            : 'Speech recognition key is not set.'
-          : 'I could not reach speech recognition. Try again.',
+        e instanceof KeyNotSetError ? keyProblem(e.message) : 'I could not reach speech recognition. Try again.',
         'error',
       );
       return;
@@ -757,6 +755,20 @@ function lev(a: string, b: string) {
     }
   }
   return d[b.length];
+}
+
+/** What to say when Sarvam cannot be used, by reason code from the server. */
+export function keyProblem(code: string): string {
+  switch (code) {
+    case 'key_rejected':
+      return 'Sarvam rejected the key saved in this browser. Check it on the Speech key page.';
+    case 'own_key_empty':
+      return 'The Sarvam account for your key has no credits left.';
+    case 'creator_exhausted':
+      return 'The free speech credits for this demo are used up. Add your own Sarvam key on the Speech key page, or type instead.';
+    default:
+      return 'Speech recognition key is not set. Type your answer instead.';
+  }
 }
 
 export function formatTimeLeft(ms: number | null) {

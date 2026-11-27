@@ -6,6 +6,7 @@ import type { DemoDriver } from '../demo/demo';
 import { sentenceText, answerWords } from '../../../shared/document';
 import { KEYS } from '../config/keys';
 import { LANGUAGES, type LanguageCode } from '../../../shared/types';
+import { getBrowserKey } from '../speech/browser-key';
 
 const STATE_LABEL: Record<UiState, string> = {
   idle: 'Idle',
@@ -155,6 +156,12 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
           {driver.view.student && <p className="demo-student" data-testid="student"><span className="who">Student says</span> {driver.view.student}</p>}
           {driver.view.done && <p className="demo-done" role="status">Demo finished.</p>}
         </section>
+      )}
+
+      {!driver && ctx.health.shared && !getBrowserKey() && engine.recognition === 'sarvam' && (
+        <div className="notice" role="note">
+          <p>Speech is using <strong>the creator’s Sarvam key</strong> for this demo. <a href="/settings">See credits left or use your own key</a>.</p>
+        </div>
       )}
 
       {!driver && (!ctx.health.sarvam || engine.micError) && (

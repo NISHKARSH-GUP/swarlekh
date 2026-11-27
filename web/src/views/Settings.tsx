@@ -4,8 +4,17 @@
 import { useEffect, useState } from 'react';
 import { getBrowserKey, setBrowserKey, clearBrowserKey } from '../speech/browser-key';
 
+interface Usage {
+  spent: number;
+  start: number | null;
+  left: number | null;
+  exhausted: boolean;
+  since: string;
+}
 interface KeyState {
   sarvam: boolean;
+  shared?: boolean;
+  usage?: Usage | null;
   source: 'env' | 'saved' | null;
   hint: string | null;
   canEdit?: boolean;
@@ -65,10 +74,14 @@ export function Settings() {
     void load();
   };
 
+  const u = st?.usage;
+  const creatorOut = Boolean(st?.shared && u?.exhausted);
   const inUse = tabKey
     ? `your key in this tab (${last4(tabKey)})`
-    : st?.sarvam
-      ? `the key ${st.source === 'env' ? 'in the server’s .env file' : 'saved on this server'} (${st.hint})`
+    : st?.sarvam && !creatorOut
+      ? st.shared
+        ? 'the creator’s key, shared for this demo'
+        : `the key ${st.source === 'env' ? 'in the server’s .env file' : 'saved on this server'} (${st.hint})`
       : null;
 
   return (
@@ -93,13 +106,28 @@ export function Settings() {
         <section aria-labelledby="status-h" className="key-status">
           <h2 id="status-h">In use now</h2>
           <p role="status">{!st && !tabKey ? 'Checking…' : inUse ? <>Speech uses <strong>{inUse}</strong>.</> : <><strong>No key.</strong> Swarlekh is using typed input and the browser voice.</>}</p>
+          {u && (st?.shared || st?.canEdit) && (
+            <p className="credits" data-testid="credits">
+              {u.left !== null ? (
+                <>
+                  {st?.shared ? 'Creator’s credits' : 'Credits on this server’s key'}: about <strong>{u.left.toFixed(2)}</strong> of {u.start} left
+                </>
+              ) : (
+                <>Spent through this server: about <strong>{u.spent.toFixed(2)}</strong> credits</>
+              )}
+              {' '}<span className="meta">(estimated from Sarvam’s prices since {new Date(u.since).toLocaleDateString()}; your own key is never counted)</span>
+              {u.exhausted && <><br /><strong>Used up.</strong> Add your own key below to keep using voice.</>}
+            </p>
+          )}
           {inUse && <p><a className="btn" href="/write?new">Start writing</a></p>}
         </section>
 
         <section aria-labelledby="tab-h" className="key-block">
-          <h2 id="tab-h">Use your own key in this tab</h2>
+          <h2 id="tab-h">{st?.shared ? 'Use your own key instead' : 'Use your own key in this tab'}</h2>
           <p>
-            Your key is kept only in this browser tab’s session storage. <strong>The browser deletes it when you close the tab.</strong> It is not
+            {st?.shared ? 'Your key replaces the creator’s key for you only, in this tab. ' : ''}
+            Your key is kept only in this browser tab’s session storage. <strong>The browser deletes it when you close the tab</strong>
+            {st?.shared ? ', and the next visit starts on the creator’s key again' : ''}. It is not
             saved on the server or in a cookie. It travels with each speech request to this Swarlekh server, which passes it to Sarvam for that
             request only and does not store or log it.
           </p>

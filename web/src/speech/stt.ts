@@ -4,6 +4,8 @@ import { keyHeaders } from './browser-key';
 
 export interface SttRequest {
   kind: 'command' | 'dictation';
+  /** Length of the audio, for the server's spend estimate (WAV length is read exactly on the server). */
+  seconds?: number;
   language: LanguageCode;
   keyterms: string[];
 }
@@ -28,14 +30,17 @@ export class SarvamStt implements SttProvider {
     fd.append('language', req.language);
     fd.append('kind', req.kind);
     fd.append('keyterms', JSON.stringify(req.keyterms));
+    if (req.seconds) fd.append('seconds', String(Math.round(req.seconds * 10) / 10));
     let res: Response;
     try {
       res = await fetch('/api/stt', { method: 'POST', body: fd, headers: keyHeaders() });
     } catch (e) {
       throw new NetworkError(String(e));
     }
-    if (res.status === 503) throw new KeyNotSetError('key_not_set');
-    if (res.status === 401) throw new KeyNotSetError('key_rejected');
+    if (res.status === 503 || res.status === 401 || res.status === 402) {
+      const body = await res.json().catch(() => ({}));
+      throw new KeyNotSetError(body.error || (res.status === 401 ? 'key_rejected' : 'key_not_set'));
+    }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       throw new NetworkError(body.message || `STT ${res.status}`);

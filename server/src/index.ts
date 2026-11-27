@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { sarvamKey, sarvamStt, sarvamTts, KeyMissingError, setSavedKey, keySource, keyHint, hasEnvKey, requestKey } from './sarvam';
 import * as store from './store';
+import { loadUsage, allowServerKey, recordServerSpend, markExhausted, usageSummary, sttCost, ttsCost } from './usage';
 import type { Paper, SessionState } from '../../shared/types';
 
 try {
@@ -16,8 +17,33 @@ try {
 const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
 app.use(express.json({ limit: '4mb' }));
+// behind a hosting proxy, set TRUST_PROXY=1 so request addresses (used by the key-check rate limit) are real
+app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 0));
 
 type H = (req: Request, res: Response) => Promise<unknown>;
+
+/** Hosted demo: the server's key is the creator's, shared with visitors (set SARVAM_KEY_IS_SHARED=1 there). */
+const sharedKey = () => process.env.SARVAM_KEY_IS_SHARED === '1';
+/**
+ * Which key pays for this request: the visitor's own (header), else the server's (metered; no limits).
+ * Returns null and answers 503 when the server's key may not be used now.
+ */
+function payer(req: Request, res: Response): { key?: string; meter?: (credits: number) => void } | null {
+  const own = requestKey(req.headers['x-sarvam-key']);
+  if (own) return { key: own };
+  if (!sarvamKey()) return {}; // no key at all: the handler reports key_not_set
+  if (!allowServerKey().ok) {
+    res.status(503).json({ error: 'creator_exhausted', message: 'The speech credits on this server’s key are used up. Add your own Sarvam key on the Speech key page.' });
+    return null;
+  }
+  return { meter: (credits) => recordServerSpend(credits) };
+}
+/** Seconds of audio in a request: exact for WAV, else the length the browser reports. */
+function audioSeconds(buf: Buffer, mime: string, reported: unknown) {
+  if (mime.includes('wav') && buf.length > 44) return (buf.length - 44) / 32000; // 16 kHz, 16-bit mono
+  const r = Number(reported);
+  return Number.isFinite(r) && r > 0 ? Math.min(30, r) : 3;
+}
 const wrap = (fn: H) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
 
 // ---- Speech key page ----
@@ -31,7 +57,16 @@ const isLocal = (req: Request) => {
   return ['localhost', '127.0.0.1', '::1'].includes(host) && originOk;
 };
 app.get('/api/settings', (req, res) => {
-  res.json({ sarvam: Boolean(sarvamKey()), source: keySource(), hint: keyHint(), envKey: hasEnvKey(), canEdit: isLocal(req) });
+  const shared = sharedKey() && keySource() === 'env';
+  res.json({
+    sarvam: Boolean(sarvamKey()),
+    source: keySource(),
+    hint: shared ? null : keyHint(), // never hint at the creator's key on a public site
+    envKey: hasEnvKey(),
+    canEdit: isLocal(req),
+    shared,
+    usage: sarvamKey() ? usageSummary() : null,
+  });
 });
 app.post(
   '/api/settings/key',
@@ -82,7 +117,9 @@ app.delete(
 );
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, sarvam: Boolean(sarvamKey()) });
+  const u = sarvamKey() ? usageSummary() : null;
+  // a server key whose credits are used up does not count: clients then fall back or ask for their own key
+  res.json({ ok: true, sarvam: Boolean(sarvamKey()) && !u?.exhausted, shared: sharedKey() && keySource() === 'env' });
 });
 
 app.post(
@@ -96,10 +133,14 @@ app.post(
     } catch {
       /* ignore */
     }
+    const p = payer(req, res);
+    if (!p) return;
+    const secs = audioSeconds(req.file.buffer, req.file.mimetype || '', req.body.seconds);
     const r = await sarvamStt(req.file.buffer, req.file.mimetype || 'audio/wav', {
       languageCode: req.body.language || undefined,
       keyterms,
-      key: requestKey(req.headers['x-sarvam-key']), // the visitor's own key, used for this request only
+      key: p.key, // the visitor's own key, used for this request only
+      onAttempt: p.meter && (() => p.meter!(sttCost(secs))),
     });
     res.json({ text: r.transcript, languageCode: r.languageCode, ms: r.ms, raw: r.raw });
   }),
@@ -110,7 +151,10 @@ app.post(
   wrap(async (req, res) => {
     const { text, language = 'en-IN', pace = 1 } = req.body ?? {};
     if (!text || typeof text !== 'string') return res.status(400).json({ error: 'no_text' });
-    const audio = await sarvamTts(text, language, Number(pace) || 1, requestKey(req.headers['x-sarvam-key']));
+    const p = payer(req, res);
+    if (!p) return;
+    const t = text.slice(0, 2500);
+    const audio = await sarvamTts(t, language, Number(pace) || 1, p.key, undefined, p.meter && (() => p.meter!(ttsCost(t.length))));
     res.type('audio/mpeg').send(audio);
   }),
 );
@@ -203,6 +247,11 @@ if (webDir) {
 
 app.use((err: Error & { status?: number }, req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof KeyMissingError) return res.status(503).json({ error: 'key_not_set', message: 'Sarvam key not set' });
+  if (err.status === 402) {
+    if (requestKey(req.headers['x-sarvam-key'])) return res.status(402).json({ error: 'own_key_empty', message: 'The Sarvam account for the key in this browser has no credits left.' });
+    markExhausted();
+    return res.status(503).json({ error: 'creator_exhausted', message: 'The free speech credits for this demo are used up. Add your own Sarvam key on the Speech key page.' });
+  }
   if ((err.status === 401 || err.status === 403) && requestKey(req.headers['x-sarvam-key'])) {
     return res.status(401).json({ error: 'key_rejected', message: 'Sarvam rejected the key saved in this browser.' });
   }
@@ -213,6 +262,7 @@ app.use((err: Error & { status?: number }, req: Request, res: Response, _next: N
 
 const port = Number(process.env.PORT) || 3000;
 await store.readSettings().then((st) => setSavedKey(st.sarvamKey)).catch(() => undefined);
+await loadUsage();
 app.listen(port, () => {
   console.log(`Swarlekh on http://localhost:${port}  (Sarvam key ${sarvamKey() ? 'set' : 'not set: browser fallback'})`);
 });

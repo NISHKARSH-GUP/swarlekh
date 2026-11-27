@@ -21,6 +21,15 @@ const OUT = path.resolve('web/public/audio/demo');
 const phrases: Record<string, string> = JSON.parse(await fs.readFile('web/public/audio/phrases/manifest.json', 'utf8'));
 
 const said = await collectDemoSpeech(SAMPLE_PAPER);
+// the sample paper's fixed lines, so "Try it" on a hosted copy speaks them without spending credits
+{
+  const { createDemo } = await import('../web/src/demo/demo');
+  const silent = { name: 'silent' as const, speak: async () => {}, stop: () => {} };
+  const { engine } = createDemo(SAMPLE_PAPER, silent, { charMs: 0, gapMs: 0 });
+  said.push({ text: engine.introText(true), lang: 'en-IN' }, { text: engine.introText(false), lang: 'en-IN' });
+  SAMPLE_PAPER.questions.forEach((_, i) => said.push({ text: engine.describeQuestion(i), lang: 'en-IN' }));
+  engine.dispose();
+}
 const needed = new Map<string, { text: string; lang: ReturnType<typeof chunkLang> }>();
 for (const { text, lang } of said) {
   if (phrases[clipKey(text, lang)]) continue; // already recorded as a whole phrase

@@ -2,6 +2,10 @@
 // Each drill checks that no audio or text is lost.
 import { test, expect } from '@playwright/test';
 
+// The fake microphone loops one recording (two sentences, then ~30 s of silence) from browser launch; a test
+// that starts mid-silence must be able to wait for the next loop.
+test.setTimeout(150000);
+
 test.beforeEach(async ({ request }) => {
   if (!process.env.BASE_URL) await request.get('http://localhost:3999/__reset');
 });
@@ -27,7 +31,7 @@ test('drill: network cut mid-dictation loses nothing', async ({ page }) => {
   });
   expect(stored).toBeGreaterThan(0);
   blocked = false; // connection returns
-  await expect(page.locator('.sentences li[data-n="2"]')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('.sentences li[data-n="2"]')).toBeVisible({ timeout: 60000 });
   await page.keyboard.press('Space');
   await expect(caption(page)).toContainText('Stopped. You added:', { timeout: 20000 });
   await expect(caption(page)).toContainText('Connection lost', { timeout: 20000 }); // spoken once listening stops

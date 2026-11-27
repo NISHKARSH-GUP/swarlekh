@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test';
 
+// The fake microphone loops one recording (two sentences, then ~30 s of silence) from browser launch; a test
+// that starts mid-silence must be able to wait for the next loop.
+test.setTimeout(150000);
+
 test.beforeEach(async ({ request }) => {
   if (!process.env.BASE_URL) await request.get('http://localhost:3999/__reset');
 });
@@ -15,7 +19,7 @@ test('walking slice: listen, pause-cut, transcribe, read back, edit by command',
   await page.keyboard.press('Space'); // start listening
   await expect(page.getByRole('status')).toContainText('Listening');
   // two pieces separated by a 2 s pause in the fake mic audio
-  await expect(page.locator('.sentences li[data-n="2"]')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('.sentences li[data-n="2"]')).toBeVisible({ timeout: 60000 });
   await page.keyboard.press('Space'); // stop
   await expect(page.getByTestId('caption')).toContainText('Stopped. You added:');
   await expect(page.locator('.sentences li[data-n="1"] .text')).toHaveText('Photosynthesis happens in the leaves.');

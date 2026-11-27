@@ -33,6 +33,12 @@ Voice input and the Sarvam voice need a [Sarvam AI](https://dashboard.sarvam.ai)
 
 - **In your browser tab (works on a hosted copy too):** open `/settings` and use **Use your own key in this tab**. The key is checked with one short Sarvam request and kept only in that tab's session storage. The browser deletes it when the tab closes. It is sent with each speech request to the Swarlekh server, which passes it to Sarvam for that request only and neither stores nor logs it. Each visitor's speech uses their own account.
 - **Saved on your own server:** open http://localhost:3000/settings, paste the key under **Or save a key on this computer's server** and press **Check and save on server**. It takes effect at once, with no restart. The key goes to the Swarlekh server on your own computer, which tests it with one short Sarvam request. It is then saved in that server's data volume (`data/settings.json`, readable only by the server's user). The page shows only the last four characters. The key can be set or removed only from the computer running Swarlekh (`localhost`). Set `ALLOW_REMOTE_SETTINGS=1` to change this.
+- **Hosted demo with the creator's key:** set the key as a secret environment variable on the host with `SARVAM_KEY_IS_SHARED=1` (see `.env.example`).
+  - Pages say speech uses the creator's key and never show any part of it.
+  - `/settings` shows the estimated credits left. Sarvam has no balance API, so spend is counted at Sarvam's published prices. Only the server's key is counted, never a visitor's.
+  - There are no per-visitor or daily limits. The key is used until its balance is empty. Then visitors are asked to add their own key or type. You can optionally set a floor (`SARVAM_CREDITS_FLOOR`).
+  - A visitor's own key overrides the creator's for their tab only.
+  - Never commit a key to the repository: a public repo or image would expose it to anyone.
 - **In `.env`:** if more than one key is set, Swarlekh uses the key in the tab first, then the key saved on the server, then `.env`.
 
   ```sh

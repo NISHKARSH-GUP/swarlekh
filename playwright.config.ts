@@ -27,6 +27,16 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
+      // a hosted demo: the creator's key is shared and metered (tiny balance and an optional floor, so tests can use it up)
+      command: 'rm -rf test-results/data-shared && node dist/server/index.js',
+      port: 3102,
+      env: {
+        PORT: '3102', SARVAM_API_KEY: 'test-key', SARVAM_BASE_URL: 'http://localhost:3999', SARVAM_KEY_IS_SHARED: '1',
+        SARVAM_CREDITS_START: '1', SARVAM_CREDITS_FLOOR: '0.9', DATA_DIR: 'test-results/data-shared', // optional floor set, to test it
+      },
+      reuseExistingServer: false,
+    },
+    {
       command: 'node dist/server/index.js',
       port: 3101, // no key: fallback drills
       env: { PORT: '3101', SARVAM_API_KEY: '', SARVAM_BASE_URL: 'http://localhost:3999', DATA_DIR: 'test-results/data-nokey' },

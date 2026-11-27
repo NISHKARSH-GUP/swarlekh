@@ -12,6 +12,8 @@ import { getBrowserKey } from '../speech/browser-key';
 export interface Health {
   ok: boolean;
   sarvam: boolean;
+  /** Hosted demo: speech uses the creator's key unless the visitor adds their own. */
+  shared?: boolean;
 }
 
 /** `sarvam` is true when speech can use Sarvam: a key on the server, or the visitor's own key in this tab. */
@@ -68,7 +70,9 @@ export async function bootEngine(opts: { paperId?: string; sessionId?: string; m
 
   const stt: SttProvider | null = opts.mock ? new MockStt() : health.sarvam ? new SarvamStt() : null;
   const browser: TtsProvider = BrowserTts.available() ? new BrowserTts() : new SilentTts(40);
-  const tts: TtsProvider = opts.mock ? new SilentTts(0) : new PrerecordedTts(health.sarvam ? new SarvamTts(browser) : browser);
+  const tts: TtsProvider = opts.mock
+    ? new SilentTts(0)
+    : new PrerecordedTts(health.sarvam ? new SarvamTts(browser) : browser, ['/audio/phrases/manifest.json', '/audio/demo/manifest.json']);
 
   const sync = new ServerSync(true);
   let engine!: Engine;
@@ -98,7 +102,8 @@ export async function bootEngine(opts: { paperId?: string; sessionId?: string; m
   });
   if (saved) engine.started = false;
   if (localNewer) sync.scheduleSession(session); // the server missed the last edits (closed tab, offline)
-  if (health.sarvam && !opts.mock) engine.prefetchSpeech();
+  // pre-fetch speech only on keys the visitor controls: on the creator's shared key, every page view would cost credits
+  if (health.sarvam && !opts.mock && (!health.shared || getBrowserKey())) engine.prefetchSpeech();
   void engine.recoverPending();
   window.addEventListener('online', () => void engine.recoverPending());
   return { engine, health, restored: Boolean(saved) };

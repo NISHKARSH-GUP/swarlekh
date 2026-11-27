@@ -31,11 +31,17 @@ export const keyHint = (): string | null => {
  * take whichever succeeds first; the loser is aborted. Cuts Sarvam's slow tail at the cost of a second
  * call only when the first is already slow. HEDGE_MS=0 disables it.
  */
-const HEDGE_MS = Number(process.env.HEDGE_MS ?? 1500);
-async function hedged<T>(call: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  if (!HEDGE_MS) return call(AbortSignal.timeout(20000));
+async function hedged<T>(call: (signal: AbortSignal) => Promise<T>, onAttempt?: () => void): Promise<T> {
+  const HEDGE_MS = Number(process.env.HEDGE_MS ?? 1500);
+  if (!HEDGE_MS) {
+    onAttempt?.();
+    return call(AbortSignal.timeout(20000));
+  }
   const ctrls = [new AbortController()];
-  const run = (c: AbortController) => call(AbortSignal.any([c.signal, AbortSignal.timeout(20000)]));
+  const run = (c: AbortController) => {
+    onAttempt?.(); // every request actually sent is billed, including a hedged second one
+    return call(AbortSignal.any([c.signal, AbortSignal.timeout(20000)]));
+  };
   return new Promise<T>((resolve, reject) => {
     let settled = false;
     let failures = 0;
@@ -81,7 +87,7 @@ export interface SttResult {
 export async function sarvamStt(
   audio: Buffer,
   mime: string,
-  opts: { languageCode?: string; keyterms?: string[]; key?: string },
+  opts: { languageCode?: string; keyterms?: string[]; key?: string; onAttempt?: () => void },
 ): Promise<SttResult> {
   const key = opts.key ?? sarvamKey();
   if (!key) throw new KeyMissingError();
@@ -102,7 +108,7 @@ export async function sarvamStt(
       throw Object.assign(new Error(`Sarvam STT ${res.status}: ${msg}`), { status: res.status, raw: body });
     }
     return body;
-  });
+  }, opts.onAttempt);
   const ms = Math.round(performance.now() - t0);
   return {
     transcript: String(raw.transcript ?? ''),
@@ -136,7 +142,14 @@ export const ttsVoice = (languageCode: string) =>
   process.env.SARVAM_TTS_SPEAKER || (TTS_MODEL === 'bulbul:v4-flash' ? VOICES[languageCode] ?? VOICES['en-IN'] : 'shubh');
 export const TTS_VOICE_ID = `${TTS_MODEL}:${ttsVoice('en-IN')}`;
 
-export async function sarvamTts(text: string, languageCode: string, pace = 1, keyOverride?: string, speaker?: string): Promise<Buffer> {
+export async function sarvamTts(
+  text: string,
+  languageCode: string,
+  pace = 1,
+  keyOverride?: string,
+  speaker?: string,
+  onAttempt?: () => void,
+): Promise<Buffer> {
   const key = keyOverride ?? sarvamKey();
   if (!key) throw new KeyMissingError();
   const payload = JSON.stringify({
@@ -160,6 +173,6 @@ export async function sarvamTts(text: string, languageCode: string, pace = 1, ke
       throw Object.assign(new Error(`Sarvam TTS ${res.status}: ${b.error?.message || 'no audio'}`), { status: res.status });
     }
     return b as { audios: string[] };
-  });
+  }, onAttempt);
   return Buffer.concat(raw.audios.map((a) => Buffer.from(a, 'base64')));
 }
