@@ -1,0 +1,12 @@
+{
+ "id": "cmd-time-left-2",
+ "transcript": "How much time is left?",
+ "ms": 271,
+ "source": "synthetic",
+ "recordedAt": "2026-11-27T16:30:23.133Z",
+ "raw": {
+  "request_id": "20261127_49759fc4-bf41-4263-a674-d1d0dd45d28c",
+  "transcript": "How much time is left?",
+  "language_code": "en-IN"
+ }
+}

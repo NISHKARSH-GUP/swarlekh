@@ -1,0 +1,12 @@
+{
+ "id": "cmd-read-answer-1",
+ "transcript": "Read my answer.",
+ "ms": 186,
+ "source": "synthetic",
+ "recordedAt": "2026-11-27T16:30:18.557Z",
+ "raw": {
+  "request_id": "20261127_83c5ff23-07bb-484a-80b5-169d67c732e8",
+  "transcript": "Read my answer.",
+  "language_code": "en-IN"
+ }
+}

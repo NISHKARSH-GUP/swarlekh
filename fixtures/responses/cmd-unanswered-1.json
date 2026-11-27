@@ -1,0 +1,12 @@
+{
+ "id": "cmd-unanswered-1",
+ "transcript": "Which questions are unanswered?",
+ "ms": 262,
+ "source": "synthetic",
+ "recordedAt": "2026-11-27T16:30:23.867Z",
+ "raw": {
+  "request_id": "20261127_4de4962e-47dc-43e6-ba9e-f4a25c62c6c4",
+  "transcript": "Which questions are unanswered?",
+  "language_code": "en-IN"
+ }
+}

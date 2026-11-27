@@ -4,6 +4,7 @@ import type { Answer, LanguageCode, Paper, Piece, SessionState } from '../../../
 import { cleanText, wordCount } from '../../../shared/cleanup';
 import { matchCommand, COMMAND_KEYTERMS, normalise, type Intent } from '../../../shared/commands';
 import { readNumber } from '../../../shared/numbers';
+import { questionKeyterms } from '../../../shared/keyterms';
 import {
   appendPiece, removePiece, deleteSentence, replaceText, sentenceText, answerWords, noSuchSentence, newId, History,
 } from '../../../shared/document';
@@ -149,17 +150,19 @@ export class Engine {
   async say(text: string, kind: Caption['kind'] = 'say') {
     this.captions = [...this.captions.slice(-5), { id: ++this.captionId, text, kind }];
     this.lastSpoken = text;
-    if (this.commandReleasedAt) {
-      this.session.metrics!.feedbackMs.push({ kind: 'command', ms: Math.round(performance.now() - this.commandReleasedAt) });
-      this.commandReleasedAt = 0;
-    }
+    const released = this.commandReleasedAt;
+    this.commandReleasedAt = 0;
+    // feedback latency: key release → first audio of the reply
+    const onStart = released
+      ? () => this.session.metrics!.feedbackMs.push({ kind: 'command', ms: Math.round(performance.now() - released) })
+      : undefined;
     this.deps.tts.stop();
     this.speaking = true;
     this.log('speak-start');
     this.emit();
     await this.deps.capture?.pauseVad(); // never hear ourselves
     try {
-      await this.deps.tts.speak(text, this.speechLang(text), 1);
+      await this.deps.tts.speak(text, this.speechLang(text), 1, onStart);
     } finally {
       this.speaking = false;
       this.log('speak-end');
@@ -437,7 +440,7 @@ export class Engine {
       if (n) {
         const { from, to } = this.pendingReplace;
         this.pendingReplace = null;
-        return this.edit(heard, 'replace', () => replaceText(this.answer, from, to, n.value));
+        return this.edit(heard, 'replace', () => withReadBack(replaceText(this.answer, from, to, n.value)));
       }
     }
 
@@ -505,7 +508,7 @@ export class Engine {
         if (!this.wordLevelAllowed()) return this.feedback(heard, 'Replace works in English answers only for now.', false);
         const r = replaceText(a, intent.from, intent.to);
         if (r.needsChoice) this.pendingReplace = { from: intent.from, to: intent.to };
-        return this.edit(heard, 'replace', () => r);
+        return this.edit(heard, 'replace', () => withReadBack(r));
       }
       case 'undo': {
         const e = this.history.undo();
@@ -620,14 +623,12 @@ export class Engine {
   }
 }
 
-const STOP = new Set(['the', 'and', 'what', 'which', 'with', 'from', 'that', 'this', 'their', 'there', 'describe', 'explain', 'name']);
-export function questionKeyterms(q: string): string[] {
-  const out: string[] = [];
-  for (const w of q.split(/[^\p{L}\p{N}-]+/u)) {
-    const k = w.trim();
-    if (k.length >= 5 && !STOP.has(k.toLowerCase()) && !out.some((o) => o.toLowerCase() === k.toLowerCase())) out.push(k);
-  }
-  return out.slice(0, 50);
+/** After a replace, read the changed sentence so a misheard new word is caught at once. */
+function withReadBack(r: ReturnType<typeof replaceText>) {
+  const m = r.changed && r.say.match(/in sentence (\d+)\.$/);
+  if (!m) return r;
+  const n = Number(m[1]);
+  return { ...r, say: `${r.say} It now reads: ${sentenceText(r.answer.sentences[n - 1])}` };
 }
 
 function closestWord(target: string, text: string): string | null {

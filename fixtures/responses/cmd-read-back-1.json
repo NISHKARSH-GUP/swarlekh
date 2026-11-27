@@ -1,0 +1,12 @@
+{
+ "id": "cmd-read-back-1",
+ "transcript": "Read that back.",
+ "ms": 171,
+ "source": "synthetic",
+ "recordedAt": "2026-11-27T16:30:19.389Z",
+ "raw": {
+  "request_id": "20261127_2b349270-e61c-4628-974e-6d9d846dff40",
+  "transcript": "Read that back.",
+  "language_code": "en-IN"
+ }
+}

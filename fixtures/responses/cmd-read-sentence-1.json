@@ -1,0 +1,12 @@
+{
+ "id": "cmd-read-sentence-1",
+ "transcript": "Read sentence 2.",
+ "ms": 168,
+ "source": "synthetic",
+ "recordedAt": "2026-11-27T16:30:26.427Z",
+ "raw": {
+  "request_id": "20261127_3c205370-6ce4-45f2-87cc-13e68250564b",
+  "transcript": "Read sentence 2.",
+  "language_code": "en-IN"
+ }
+}

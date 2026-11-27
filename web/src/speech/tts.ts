@@ -4,7 +4,7 @@ import type { LanguageCode } from '../../../shared/types';
 export interface TtsProvider {
   name: 'sarvam' | 'browser' | 'silent';
   /** Resolves when speech finishes or is stopped. */
-  speak(text: string, lang: LanguageCode, pace: number): Promise<void>;
+  speak(text: string, lang: LanguageCode, pace: number, onStart?: () => void): Promise<void>;
   stop(): void;
 }
 
@@ -13,9 +13,10 @@ export class BrowserTts implements TtsProvider {
   static available() {
     return typeof window !== 'undefined' && 'speechSynthesis' in window;
   }
-  speak(text: string, lang: LanguageCode, pace: number) {
+  speak(text: string, lang: LanguageCode, pace: number, onStart?: () => void) {
     return new Promise<void>((resolve) => {
       const u = new SpeechSynthesisUtterance(text);
+      u.onstart = () => onStart?.();
       u.lang = lang;
       u.rate = pace;
       const v = speechSynthesis.getVoices().find((x) => x.lang.replace('_', '-') === lang) ??
@@ -40,7 +41,8 @@ export class SilentTts implements TtsProvider {
   name = 'silent' as const;
   private cancel?: () => void;
   constructor(private msPerChar = 0) {}
-  speak(text: string) {
+  speak(text: string, _lang?: LanguageCode, _pace?: number, onStart?: () => void) {
+    onStart?.();
     return new Promise<void>((resolve) => {
       const t = setTimeout(resolve, this.msPerChar * text.length);
       this.cancel = () => { clearTimeout(t); resolve(); };
@@ -75,19 +77,20 @@ export class SarvamTts implements TtsProvider {
   }
 
   private gen = 0;
-  async speak(text: string, lang: LanguageCode, pace: number) {
+  async speak(text: string, lang: LanguageCode, pace: number, onStart?: () => void) {
     const my = ++this.gen;
     let url: string;
     try {
       url = await this.fetchUrl(text, lang, pace);
     } catch {
-      return this.fallback.speak(text, lang, pace);
+      return this.fallback.speak(text, lang, pace, onStart);
     }
     if (my !== this.gen) return; // stopped while fetching
     await new Promise<void>((resolve) => {
       const a = new Audio(url);
       this.audio = a;
       this.finish = resolve;
+      a.onplaying = () => onStart?.();
       a.onended = () => resolve();
       a.onerror = () => resolve();
       a.play().catch(() => resolve());

@@ -215,6 +215,8 @@ function matchOne(raw: string): MatchResult {
   if (rm) {
     const from = rm[1].replace(/^["“'‘]|["”'’]$/g, '').trim();
     const to = rm[2].replace(/^["“'‘]|["”'’]$/g, '').trim();
+    // "replace X with X" can never be intended; the recogniser normalised a misspelling. Do nothing.
+    if (from && to && from.toLowerCase() === to.toLowerCase()) return { ok: false, heard, reason: 'low_confidence', suggestion: 'spell' };
     if (from && to) return { ok: true, intent: { type: 'replace', from, to }, heard, confidence: 1 };
   }
 

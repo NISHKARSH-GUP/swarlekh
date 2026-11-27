@@ -57,7 +57,8 @@ export class MicCapture {
       },
       onSpeechEnd: (audio: Float32Array) => {
         this.speechStartedAt = 0;
-        this.ev.onPiece(encodeWav(audio), Math.round((audio.length / 16000) * 1000), performance.now());
+        // speech actually ended redemptionMs ago; count feedback latency from then
+        this.ev.onPiece(encodeWav(audio), Math.round((audio.length / 16000) * 1000), performance.now() - VAD_TUNING.redemptionMs);
       },
       onVADMisfire: () => {
         this.speechStartedAt = 0;

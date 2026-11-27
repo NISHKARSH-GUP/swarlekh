@@ -1,0 +1,722 @@
+{
+ "version": 1,
+ "notes": "Golden set. 'say' is what the speaker reads; '[pause]' means pause about 1.5 s. 'expect' is the intent (commands) or reference text (dictation). Entries marked placeholder use stand-in sentences until real past-paper questions are supplied.",
+ "clips": [
+  {
+   "id": "cmd-scratch-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Scratch that.",
+   "expect": {
+    "type": "scratch"
+   }
+  },
+  {
+   "id": "cmd-scratch-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Scratch that, please.",
+   "expect": {
+    "type": "scratch"
+   }
+  },
+  {
+   "id": "cmd-undo-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Undo.",
+   "expect": {
+    "type": "undo"
+   }
+  },
+  {
+   "id": "cmd-undo-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Undo that.",
+   "expect": {
+    "type": "undo"
+   }
+  },
+  {
+   "id": "cmd-redo-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Redo.",
+   "expect": {
+    "type": "redo"
+   }
+  },
+  {
+   "id": "cmd-redo-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Redo that.",
+   "expect": {
+    "type": "redo"
+   }
+  },
+  {
+   "id": "cmd-read-answer-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Read my answer.",
+   "expect": {
+    "type": "read_answer"
+   }
+  },
+  {
+   "id": "cmd-read-answer-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Read the answer.",
+   "expect": {
+    "type": "read_answer"
+   }
+  },
+  {
+   "id": "cmd-read-last-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Read the last sentence.",
+   "expect": {
+    "type": "read_last"
+   }
+  },
+  {
+   "id": "cmd-read-last-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Read last sentence.",
+   "expect": {
+    "type": "read_last"
+   }
+  },
+  {
+   "id": "cmd-read-back-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Read that back.",
+   "expect": {
+    "type": "read_back"
+   }
+  },
+  {
+   "id": "cmd-read-back-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Read it back.",
+   "expect": {
+    "type": "read_back"
+   }
+  },
+  {
+   "id": "cmd-delete-last-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Delete the last sentence.",
+   "expect": {
+    "type": "delete_last"
+   }
+  },
+  {
+   "id": "cmd-delete-last-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Remove the last sentence.",
+   "expect": {
+    "type": "delete_last"
+   }
+  },
+  {
+   "id": "cmd-next-q-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Next question.",
+   "expect": {
+    "type": "next_question"
+   }
+  },
+  {
+   "id": "cmd-next-q-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Go to the next question.",
+   "expect": {
+    "type": "next_question"
+   }
+  },
+  {
+   "id": "cmd-prev-q-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Previous question.",
+   "expect": {
+    "type": "prev_question"
+   }
+  },
+  {
+   "id": "cmd-prev-q-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Go back.",
+   "expect": {
+    "type": "prev_question"
+   }
+  },
+  {
+   "id": "cmd-repeat-q-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Repeat the question.",
+   "expect": {
+    "type": "repeat_question"
+   }
+  },
+  {
+   "id": "cmd-repeat-q-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Read the question.",
+   "expect": {
+    "type": "repeat_question"
+   }
+  },
+  {
+   "id": "cmd-new-para-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "New paragraph.",
+   "expect": {
+    "type": "new_paragraph"
+   }
+  },
+  {
+   "id": "cmd-new-para-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Next paragraph.",
+   "expect": {
+    "type": "new_paragraph"
+   }
+  },
+  {
+   "id": "cmd-new-point-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "New point.",
+   "expect": {
+    "type": "new_point"
+   }
+  },
+  {
+   "id": "cmd-new-point-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Next point.",
+   "expect": {
+    "type": "new_point"
+   }
+  },
+  {
+   "id": "cmd-time-left-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Time left.",
+   "expect": {
+    "type": "time_left"
+   }
+  },
+  {
+   "id": "cmd-time-left-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "How much time is left?",
+   "expect": {
+    "type": "time_left"
+   }
+  },
+  {
+   "id": "cmd-word-count-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Word count.",
+   "expect": {
+    "type": "word_count"
+   }
+  },
+  {
+   "id": "cmd-word-count-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "How many words?",
+   "expect": {
+    "type": "word_count"
+   }
+  },
+  {
+   "id": "cmd-unanswered-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Which questions are unanswered?",
+   "expect": {
+    "type": "unanswered"
+   }
+  },
+  {
+   "id": "cmd-unanswered-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Unanswered questions.",
+   "expect": {
+    "type": "unanswered"
+   }
+  },
+  {
+   "id": "cmd-submit-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Submit.",
+   "expect": {
+    "type": "submit"
+   }
+  },
+  {
+   "id": "cmd-submit-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Submit the paper.",
+   "expect": {
+    "type": "submit"
+   }
+  },
+  {
+   "id": "cmd-confirm-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Confirm.",
+   "expect": {
+    "type": "confirm"
+   }
+  },
+  {
+   "id": "cmd-confirm-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Yes, confirm.",
+   "expect": {
+    "type": "confirm"
+   }
+  },
+  {
+   "id": "cmd-cancel-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Cancel.",
+   "expect": {
+    "type": "cancel"
+   }
+  },
+  {
+   "id": "cmd-cancel-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "No, cancel.",
+   "expect": {
+    "type": "cancel"
+   }
+  },
+  {
+   "id": "cmd-help-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Help.",
+   "expect": {
+    "type": "help"
+   }
+  },
+  {
+   "id": "cmd-help-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "What can I say?",
+   "expect": {
+    "type": "help"
+   }
+  },
+  {
+   "id": "cmd-read-sentence-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Read sentence two.",
+   "expect": {
+    "type": "read_sentence",
+    "n": 2
+   }
+  },
+  {
+   "id": "cmd-read-sentence-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Read sentence 12.",
+   "expect": {
+    "type": "read_sentence",
+    "n": 12
+   }
+  },
+  {
+   "id": "cmd-read-from-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Read from sentence three.",
+   "expect": {
+    "type": "read_from",
+    "n": 3
+   }
+  },
+  {
+   "id": "cmd-read-from-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Read from sentence four.",
+   "expect": {
+    "type": "read_from",
+    "n": 4
+   }
+  },
+  {
+   "id": "cmd-delete-sentence-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Delete sentence two.",
+   "expect": {
+    "type": "delete_sentence",
+    "n": 2
+   }
+  },
+  {
+   "id": "cmd-delete-sentence-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Delete sentence twenty one.",
+   "expect": {
+    "type": "delete_sentence",
+    "n": 21
+   }
+  },
+  {
+   "id": "cmd-add-after-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Add after sentence one.",
+   "expect": {
+    "type": "add_after",
+    "n": 1
+   }
+  },
+  {
+   "id": "cmd-add-after-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Add after sentence eight.",
+   "expect": {
+    "type": "add_after",
+    "n": 8
+   }
+  },
+  {
+   "id": "cmd-goto-q-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Go to question three.",
+   "expect": {
+    "type": "goto_question",
+    "n": 3
+   }
+  },
+  {
+   "id": "cmd-goto-q-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Go to question second.",
+   "expect": {
+    "type": "goto_question",
+    "n": 2
+   }
+  },
+  {
+   "id": "cmd-replace-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Replace carbon dioxide with oxygen.",
+   "expect": {
+    "type": "replace",
+    "from": "carbon dioxide",
+    "to": "oxygen"
+   }
+  },
+  {
+   "id": "cmd-replace-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Replace leaves with leaf.",
+   "expect": {
+    "type": "replace",
+    "from": "leaves",
+    "to": "leaf"
+   }
+  },
+  {
+   "id": "cmd-spell-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Spell photosynthesis.",
+   "expect": {
+    "type": "spell",
+    "word": "photosynthesis"
+   }
+  },
+  {
+   "id": "cmd-spell-2",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "Spell the word mitochondria.",
+   "expect": {
+    "type": "spell",
+    "word": "mitochondria"
+   }
+  },
+  {
+   "id": "cmd-neg-1",
+   "kind": "command",
+   "lang": "en-IN",
+   "say": "The cell is the basic unit of life.",
+   "expect": null
+  },
+  {
+   "id": "dict-en-01",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "Photosynthesis is the process by which green plants make their own food.",
+   "expect": "Photosynthesis is the process by which green plants make their own food.",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-en-02",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "The raw materials are carbon dioxide and water.",
+   "expect": "The raw materials are carbon dioxide and water.",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-en-03",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "It takes place in the chloroplasts, mainly in the leaves.",
+   "expect": "It takes place in the chloroplasts, mainly in the leaves.",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-en-04",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "Chlorophyll absorbs light energy from the sun.",
+   "expect": "Chlorophyll absorbs light energy from the sun.",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-en-05",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "Oxygen is released as a by-product.",
+   "expect": "Oxygen is released as a by-product.",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-en-06",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "The mitochondria is known as the powerhouse of the cell.",
+   "expect": "The mitochondria is known as the powerhouse of the cell.",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-en-07",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "It releases energy by breaking down glucose.",
+   "expect": "It releases energy by breaking down glucose.",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-en-08",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "This energy is stored in the form of ATP.",
+   "expect": "This energy is stored in the form of ATP.",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-en-09",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "Light travels much faster than sound.",
+   "expect": "Light travels much faster than sound.",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-en-10",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "So we see the flash of lightning before we hear the thunder.",
+   "expect": "So we see the flash of lightning before we hear the thunder.",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-en-11",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "The speed of light is about three lakh kilometres per second.",
+   "expect": "The speed of light is about three lakh kilometres per second.",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-en-12",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "The products are glucose and oxygen, um, and the glucose is stored as starch.",
+   "expect": "The products are glucose and oxygen, and the glucose is stored as starch.",
+   "placeholder": true,
+   "notes": "has a deliberate stumble or pause"
+  },
+  {
+   "id": "dict-en-13",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "Plants, plants need sunlight [pause] to make food.",
+   "expect": "Plants need sunlight to make food.",
+   "placeholder": true,
+   "notes": "has a deliberate stumble or pause"
+  },
+  {
+   "id": "dict-en-14",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "Water is absorbed by the roots [pause] and carried to the leaves through the xylem.",
+   "expect": "Water is absorbed by the roots and carried to the leaves through the xylem.",
+   "placeholder": true,
+   "notes": "has a deliberate stumble or pause"
+  },
+  {
+   "id": "dict-en-15",
+   "kind": "dictation",
+   "lang": "en-IN",
+   "say": "In conclusion, photosynthesis is essential for life on Earth.",
+   "expect": "In conclusion, photosynthesis is essential for life on Earth.",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-hi-01",
+   "kind": "dictation",
+   "lang": "hi-IN",
+   "say": "प्रकाश संश्लेषण वह प्रक्रिया है जिससे हरे पौधे अपना भोजन बनाते हैं।",
+   "expect": "प्रकाश संश्लेषण वह प्रक्रिया है जिससे हरे पौधे अपना भोजन बनाते हैं।",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-hi-02",
+   "kind": "dictation",
+   "lang": "hi-IN",
+   "say": "इसके लिए कार्बन डाइऑक्साइड और पानी की आवश्यकता होती है।",
+   "expect": "इसके लिए कार्बन डाइऑक्साइड और पानी की आवश्यकता होती है।",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-hi-03",
+   "kind": "dictation",
+   "lang": "hi-IN",
+   "say": "यह क्रिया पत्तियों में होती है।",
+   "expect": "यह क्रिया पत्तियों में होती है।",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-hi-04",
+   "kind": "dictation",
+   "lang": "hi-IN",
+   "say": "क्लोरोफिल सूर्य के प्रकाश को अवशोषित करता है।",
+   "expect": "क्लोरोफिल सूर्य के प्रकाश को अवशोषित करता है।",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-hi-05",
+   "kind": "dictation",
+   "lang": "hi-IN",
+   "say": "इस प्रक्रिया में ऑक्सीजन निकलती है।",
+   "expect": "इस प्रक्रिया में ऑक्सीजन निकलती है।",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-hi-06",
+   "kind": "dictation",
+   "lang": "hi-IN",
+   "say": "माइटोकॉन्ड्रिया को कोशिका का पावरहाउस कहते हैं।",
+   "expect": "माइटोकॉन्ड्रिया को कोशिका का पावरहाउस कहते हैं।",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-hi-07",
+   "kind": "dictation",
+   "lang": "hi-IN",
+   "say": "प्रकाश की गति ध्वनि से बहुत अधिक होती है।",
+   "expect": "प्रकाश की गति ध्वनि से बहुत अधिक होती है।",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-hi-08",
+   "kind": "dictation",
+   "lang": "hi-IN",
+   "say": "इसलिए बिजली पहले दिखती है और गड़गड़ाहट बाद में सुनाई देती है।",
+   "expect": "इसलिए बिजली पहले दिखती है और गड़गड़ाहट बाद में सुनाई देती है।",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-hi-09",
+   "kind": "dictation",
+   "lang": "hi-IN",
+   "say": "पौधे जड़ों से पानी लेते हैं।",
+   "expect": "पौधे जड़ों से पानी लेते हैं।",
+   "placeholder": true,
+   "notes": ""
+  },
+  {
+   "id": "dict-hi-10",
+   "kind": "dictation",
+   "lang": "hi-IN",
+   "say": "अंत में, प्रकाश संश्लेषण पृथ्वी पर जीवन के लिए आवश्यक है।",
+   "expect": "अंत में, प्रकाश संश्लेषण पृथ्वी पर जीवन के लिए आवश्यक है।",
+   "placeholder": true,
+   "notes": ""
+  }
+ ]
+}

@@ -5,12 +5,15 @@ const wav = path.resolve('tests/e2e/assets/two-pieces.wav');
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60000,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: process.env.BASE_URL || 'http://localhost:3100',
     launchOptions: {
       args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, '--autoplay-policy=no-user-gesture-required'],
     },
     permissions: ['microphone'],
+    trace: 'on-first-retry',
   },
   webServer: process.env.BASE_URL ? undefined : [
     {

@@ -1,0 +1,66 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  submission-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Confirm no .env and no secrets are present
+        run: |
+          test ! -f .env
+          ! git grep -nE "sk_[A-Za-z0-9]{20,}" -- . ':!*.lock' ':!package-lock.json'
+
+      - name: docker compose up (no .env, no keys)
+        run: docker compose up -d --build
+
+      - name: Wait for port 3000
+        run: |
+          for i in $(seq 1 60); do curl -fsS http://localhost:3000/api/health && exit 0; sleep 2; done
+          docker compose logs; exit 1
+
+      - name: Main screen is our app, not a default page
+        run: |
+          curl -fsS http://localhost:3000/ | tee /tmp/home.html | grep -q "<title>Swarlekh"
+          curl -fsS http://localhost:3000/api/health | grep -q '"sarvam":false'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/no-such-page)" = "404"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck and unit tests (includes golden-set replay from saved responses)
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser tests against the container (demo mode, no key, no microphone)
+        env:
+          BASE_URL: http://localhost:3000
+        run: npx playwright test --grep @container
+
+      - name: Walking-slice test (local build + fake Sarvam; fake microphone)
+        run: |
+          npm run build
+          npx playwright test --grep-invert @container
+
+      - if: failure()
+        run: docker compose logs
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7

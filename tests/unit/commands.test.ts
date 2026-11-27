@@ -32,6 +32,9 @@ describe('command matcher', () => {
     expect(ok('Replace mitochondria with nucleus.')).toEqual({ type: 'replace', from: 'mitochondria', to: 'nucleus' });
     expect(ok('replace "their" with "there"')).toEqual({ type: 'replace', from: 'their', to: 'there' });
   });
+  it('refuses replace X with X', () => {
+    expect(matchCommand('Replace chlorophyll with chlorophyll.').ok).toBe(false);
+  });
   it('spell strips "the word"', () => {
     expect(ok('spell the word photosynthesis')).toEqual({ type: 'spell', word: 'photosynthesis' });
   });

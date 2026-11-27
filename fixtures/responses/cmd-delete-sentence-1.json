@@ -1,0 +1,12 @@
+{
+ "id": "cmd-delete-sentence-1",
+ "transcript": "Delete sentence 2.",
+ "ms": 241,
+ "source": "synthetic",
+ "recordedAt": "2026-11-27T16:30:27.300Z",
+ "raw": {
+  "request_id": "20261127_ed35103e-3158-4806-9996-f2228c91683e",
+  "transcript": "Delete sentence 2.",
+  "language_code": "en-IN"
+ }
+}

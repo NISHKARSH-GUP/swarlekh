@@ -1,0 +1,12 @@
+{
+ "id": "cmd-read-last-1",
+ "transcript": "Read the last sentence.",
+ "ms": 193,
+ "source": "synthetic",
+ "recordedAt": "2026-11-27T16:30:18.993Z",
+ "raw": {
+  "request_id": "20261127_24158608-1d00-45ba-bd60-09f9a613f7a8",
+  "transcript": "Read the last sentence.",
+  "language_code": "en-IN"
+ }
+}

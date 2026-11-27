@@ -1,0 +1,12 @@
+{
+ "id": "cmd-word-count-2",
+ "transcript": "How many words?",
+ "ms": 211,
+ "source": "synthetic",
+ "recordedAt": "2026-11-27T16:30:23.600Z",
+ "raw": {
+  "request_id": "20261127_1ca86867-e6cb-4878-8946-38ae03386197",
+  "transcript": "How many words?",
+  "language_code": "en-IN"
+ }
+}
