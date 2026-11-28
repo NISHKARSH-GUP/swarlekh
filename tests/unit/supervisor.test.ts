@@ -39,4 +39,12 @@ describe('summarise', () => {
     expect(m.corrections).toBe(1);
     expect(summaryCsv(SAMPLE_PAPER, s)).toContain('uncorrected_errors,1');
   });
+  it('does not report a words-per-minute figure for a session under a minute', () => {
+    const s: SessionState = {
+      id: 'q', paperId: SAMPLE_PAPER.id, createdAt: 0, updatedAt: 0, currentQuestion: 0, submitted: true, pieces: {}, startedAt: 0,
+      answers: { q1: { questionId: 'q1', sentences: [{ id: 'a', parts: [{ pieceId: null, text: 'twenty four words '.repeat(8) }] }] } },
+      log: [{ t: 500, type: 'submit' }],
+    };
+    expect(summarise(SAMPLE_PAPER, s).wordsPerMinute).toBeNull();
+  });
 });

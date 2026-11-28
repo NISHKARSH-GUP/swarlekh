@@ -11,7 +11,7 @@ export interface SessionSummary {
   reviewingEditingMs: number;
   editingShare: number; // 0..1, share of active time not spent dictating
   words: number;
-  wordsPerMinute: number;
+  wordsPerMinute: number | null; // null when the session is too short to measure (under a minute)
   pieces: number;
   commands: number;
   corrections: number;
@@ -47,7 +47,7 @@ export function summarise(paper: Paper, s: SessionState): SessionSummary {
     reviewingEditingMs: Math.max(0, totalMs - dictating),
     editingShare: totalMs ? Math.max(0, totalMs - dictating) / totalMs : 0,
     words,
-    wordsPerMinute: totalMs ? Math.round((words / (totalMs / 60000)) * 10) / 10 : 0,
+    wordsPerMinute: totalMs >= 60000 ? Math.round((words / (totalMs / 60000)) * 10) / 10 : null,
     pieces: log.filter((e) => e.type === 'piece').length,
     commands: log.filter((e) => e.type === 'command').length,
     corrections: log.filter((e) => e.type === 'command' && CORRECTIONS.has(e.detail ?? '')).length,
@@ -70,7 +70,7 @@ export function summaryCsv(paper: Paper, s: SessionState): string {
     ['reviewing_editing_s', Math.round(m.reviewingEditingMs / 1000)],
     ['share_time_editing', m.editingShare.toFixed(3)],
     ['words', m.words],
-    ['words_per_minute', m.wordsPerMinute],
+    ['words_per_minute', m.wordsPerMinute ?? ''],
     ['corrections', m.corrections],
     ['unmatched_commands', m.unmatchedCommands],
     ['uncorrected_errors', m.uncorrectedErrors ?? ''],

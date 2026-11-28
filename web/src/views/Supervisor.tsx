@@ -264,7 +264,7 @@ export function SessionSheet({ id }: { id: string }) {
             <div><dt>Dictating</dt><dd>{fmtDuration(m.dictatingMs)}</dd></div>
             <div><dt>Reviewing and editing</dt><dd>{fmtDuration(m.reviewingEditingMs)} ({Math.round(m.editingShare * 100)}%)</dd></div>
             <div><dt>Words</dt><dd>{m.words}</dd></div>
-            <div><dt>Words per minute</dt><dd>{m.wordsPerMinute}</dd></div>
+            <div><dt>Words per minute</dt><dd>{m.wordsPerMinute ?? '– (under a minute)'}</dd></div>
             <div><dt>Corrections</dt><dd>{m.corrections}</dd></div>
             <div><dt>Commands not understood</dt><dd>{m.unmatchedCommands}</dd></div>
             <div><dt>Questions answered</dt><dd>{m.questionsAnswered} of {m.questions}</dd></div>
