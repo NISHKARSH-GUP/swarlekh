@@ -51,7 +51,7 @@ test.describe('@container', () => {
     await page.getByRole('button', { name: 'Download benchmark (CSV)' }).click();
     const csv = readFileSync((await (await dl).path())!, 'utf8');
     expect(csv).toContain('uncorrected_errors,0');
-    expect(csv).toMatch(/words_per_minute,[\d.]+/);
+    expect(csv).toMatch(/words_per_minute,([\d.]+)?\n/); // empty for a session under a minute
 
     const url = page.url();
     await page.getByRole('button', { name: 'Delete this session and its audio' }).click();
