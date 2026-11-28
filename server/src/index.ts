@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { sarvamKey, sarvamStt, sarvamTts, KeyMissingError, setSavedKey, keySource, keyHint, hasEnvKey, requestKey } from './sarvam';
 import * as store from './store';
-import { loadUsage, allowServerKey, recordServerSpend, markExhausted, usageSummary, sttCost, ttsCost } from './usage';
+import { loadUsage, allowServerKey, recordServerSpend, markExhausted, usageSummary, sttCost, ttsCost, forKey } from './usage';
 import type { Paper, SessionState } from '../../shared/types';
 
 try {
@@ -32,6 +32,7 @@ function payer(req: Request, res: Response): { key?: string; meter?: (credits: n
   const own = requestKey(req.headers['x-sarvam-key']);
   if (own) return { key: own };
   if (!sarvamKey()) return {}; // no key at all: the handler reports key_not_set
+  forKey(sarvamKey());
   if (!allowServerKey().ok) {
     res.status(503).json({ error: 'creator_exhausted', message: 'The speech credits on this server’s key are used up. Add your own Sarvam key on the Speech key page.' });
     return null;
@@ -65,7 +66,7 @@ app.get('/api/settings', (req, res) => {
     envKey: hasEnvKey(),
     canEdit: isLocal(req),
     shared,
-    usage: sarvamKey() ? usageSummary() : null,
+    usage: sarvamKey() ? (forKey(sarvamKey()), usageSummary()) : null,
   });
 });
 app.post(
@@ -117,6 +118,7 @@ app.delete(
 );
 
 app.get('/api/health', (_req, res) => {
+  if (sarvamKey()) forKey(sarvamKey());
   const u = sarvamKey() ? usageSummary() : null;
   // a server key whose credits are used up does not count: clients then fall back or ask for their own key
   res.json({ ok: true, sarvam: Boolean(sarvamKey()) && !u?.exhausted, shared: sharedKey() && keySource() === 'env' });

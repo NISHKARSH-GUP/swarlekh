@@ -5,6 +5,10 @@
 // Visitors' own keys are never counted here: that spend is theirs.
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+
+/** A short fingerprint of the key the count belongs to (never the key itself). A new key starts a fresh count. */
+export const keyFingerprint = (key: string | undefined) => (key ? createHash('sha256').update(key).digest('hex').slice(0, 12) : null);
 
 const PRICE_STT_PER_SECOND = 0.49 / 60;
 const PRICE_TTS_PER_CHAR = 2.0 / 1000;
@@ -17,6 +21,7 @@ const START = () => num(process.env.SARVAM_CREDITS_START);
 const FLOOR = () => num(process.env.SARVAM_CREDITS_FLOOR);
 
 interface UsageFile {
+  key?: string | null; // fingerprint of the key this count belongs to
   since: string;
   start: number | null;
   spent: number;
@@ -46,6 +51,16 @@ function save() {
 
 export const sttCost = (seconds: number) => Math.max(0, seconds) * PRICE_STT_PER_SECOND;
 export const ttsCost = (chars: number) => Math.max(0, chars) * PRICE_TTS_PER_CHAR;
+
+/** Start a fresh count when the server's key changes (a used-up old key must not block a new one). */
+export function forKey(key: string | undefined) {
+  const fp = keyFingerprint(key);
+  // a count saved before fingerprints existed cannot be attributed to a key, so it is not carried over
+  if (fp && state.key !== fp) {
+    state = { key: fp, since: new Date().toISOString(), start: START() ?? null, spent: 0, exhausted: false };
+    save();
+  }
+}
 
 /** May the server's key be used now? No per-visitor or daily limits; only an empty balance stops it. */
 export function allowServerKey(): { ok: true } | { ok: false; reason: 'exhausted' } {
