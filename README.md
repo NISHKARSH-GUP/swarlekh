@@ -6,6 +6,8 @@ It never writes, rewords or improves the student's answer. There is no language 
 
 Built for Scaler × Wispr Flow "Build for Bharat", Round 2 (theme: inclusive education).
 
+**Live:** https://swarlekh.onrender.com. To hear the whole loop without a microphone, choose **Watch the demo**. On the live site, speech uses the creator's Sarvam key. You can switch to your own key on the Speech key page; it is kept only in your browser tab.
+
 ## Why
 
 - Students who cannot write by hand depend on human scribes. They often have to find one themselves, and scribes are scarce, especially in regional languages.
