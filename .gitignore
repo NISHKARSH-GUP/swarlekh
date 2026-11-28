@@ -21,3 +21,6 @@ fixtures/audio/.tmp*
 
 # Pitch deck: kept local, never committed
 deck/
+
+# Demo video: kept local, never committed
+video/
