@@ -29,7 +29,7 @@ export const DEMO_SCRIPT: DemoStep[] = [
   { t: 'command', text: 'Replace son with sun.' },
   { t: 'narrate', text: 'Any sentence can be read back by number.' },
   { t: 'command', text: 'Read sentence 2.' },
-  { t: 'narrate', text: 'A false start is removed with one command, and undo always works.' },
+  { t: 'narrate', text: 'A false start is removed with one command, and every change can be undone.' },
   { t: 'listen' },
   { t: 'dictate', text: 'I think, no wait.' },
   { t: 'stop' },
