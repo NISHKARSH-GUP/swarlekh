@@ -47,7 +47,8 @@ test.describe('@browsers', () => {
     // Chromium and Firefox here, and by hand in real Safari (docs/ACCESSIBILITY.md, Safari row).
     test.skip(browserName === 'webkit', 'no fake microphone in Playwright WebKit');
     // CI's Linux runner has no sound system, so Firefox's audio pipeline cannot start there; on a real machine it must pass
-    test.skip(Boolean(process.env.CI) && browserName === 'firefox' && /timeout/.test(String(r.vad)), 'no audio device on the CI runner');
+    // CI's Linux runner has no sound system; the voice-activity model must still load, and commands must fall back
+    // to the plain recorder rather than hang (they did hang before; DECISIONS #36)
     expect(r.vad).toBe('ok');
     expect(String(r.command)).toMatch(/^audio\/(wav|webm|ogg|mp4)/);
   });

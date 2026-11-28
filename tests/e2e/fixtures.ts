@@ -1,10 +1,12 @@
-// Shared test fixture: browsers other than Chromium play page audio through the speakers even when headless,
-// so every page is muted before any script runs (media elements and Web Audio).
+// Shared test fixture: keep test browsers silent.
+// Chromium is muted with --mute-audio and Firefox with media.volume_scale (playwright.config.ts). WebKit has no
+// such switch, so there the page's audio is muted from inside. That rerouting of Web Audio must NOT be used in
+// Chromium or Firefox: it stopped the voice-activity detector from hearing the fake microphone (DECISIONS #37).
 import { test as base, expect } from '@playwright/test';
 
 export const test = base.extend({
-  page: async ({ page }, use) => {
-    await page.addInitScript(() => {
+  page: async ({ page, browserName }, use) => {
+    if (browserName === 'webkit') await page.addInitScript(() => {
       const mute = (el: HTMLMediaElement) => {
         el.muted = true;
         el.volume = 0;

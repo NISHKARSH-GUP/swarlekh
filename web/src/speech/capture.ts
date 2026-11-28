@@ -111,6 +111,11 @@ export class MicCapture {
   private ringLen = 0;
   private cmd: Float32Array[] | null = null;
   private tapRate = 16000;
+  private lastFrameAt = 0;
+  /** The tap is only trusted while audio is actually arriving (some machines never start an AudioContext). */
+  private tapHealthy() {
+    return Boolean(this.tapCtx) && performance.now() - this.lastFrameAt < 1000;
+  }
 
   /**
    * Start the microphone tap early so the first command already has pre-roll. With ifGranted, only when the
@@ -132,6 +137,7 @@ export class MicCapture {
       mute.gain.value = 0;
       const keep = Math.ceil((MicCapture.PRE_ROLL_MS / 1000) * this.tapRate);
       proc.onaudioprocess = (e) => {
+        this.lastFrameAt = performance.now();
         const f = new Float32Array(e.inputBuffer.getChannelData(0));
         if (this.cmd) this.cmd.push(f);
         this.ring.push(f);
@@ -149,8 +155,12 @@ export class MicCapture {
   /** preRollMs: how much of the buffered audio to put in front (0 when Swarlekh was just speaking). */
   async startCommand(opts: { preRollMs?: number } = {}) {
     await this.warmUp().catch(() => undefined);
-    if (this.tapCtx) {
-      if (this.tapCtx.state === 'suspended') await this.tapCtx.resume();
+    if (this.tapCtx && this.tapCtx.state === 'suspended') {
+      // never wait long: on a machine with no working audio output, resume() may not settle
+      await Promise.race([this.tapCtx.resume(), new Promise((r) => setTimeout(r, 300))]).catch(() => undefined);
+    }
+    if (!this.tapHealthy() && this.tapCtx) await new Promise((r) => setTimeout(r, 150)); // first frames after warm-up
+    if (this.tapHealthy()) {
       const want = Math.round((Math.min(MicCapture.PRE_ROLL_MS, Math.max(0, opts.preRollMs ?? MicCapture.PRE_ROLL_MS)) / 1000) * this.tapRate);
       // take only the newest `want` samples from the ring
       const take: Float32Array[] = [];
