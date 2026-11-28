@@ -112,7 +112,7 @@ export async function bootEngine(opts: { paperId?: string; sessionId?: string; m
 
 /** Demo: real engine, mock recognition, scripted input, nothing saved. `silent` skips audio (headless/CI).
  *  Swarlekh's lines in the demo are pre-recorded in the Sarvam voice, so it sounds right without a key. */
-export async function bootDemo(opts: { silent: boolean }) {
+export async function bootDemo(opts: { silent: boolean; brisk?: boolean }) {
   const { createDemo } = await import('../demo/demo');
   const health = await getHealth();
   const paper: Paper = await (await fetch('/api/papers/sample-science')).json();
@@ -123,7 +123,7 @@ export async function bootDemo(opts: { silent: boolean }) {
   // the student's lines play in a second recorded voice; anything unrecorded just takes speaking time
   const student = opts.silent ? undefined : new PrerecordedTts(new SilentTts(55), ['/audio/demo-student/manifest.json']);
   const studentSay = student ? (text: string) => student.speak(text, 'en-IN', 1) : undefined;
-  const { engine, driver } = createDemo(paper, tts, opts.silent ? { charMs: 4, gapMs: 120 } : { charMs: 55, gapMs: 700 }, studentSay);
+  const { engine, driver } = createDemo(paper, tts, opts.silent ? { charMs: 4, gapMs: 120 } : opts.brisk ? { charMs: 55, gapMs: 350 } : { charMs: 55, gapMs: 700 }, studentSay);
   const stop = driver.stop.bind(driver);
   driver.stop = () => {
     student?.stop();

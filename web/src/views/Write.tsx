@@ -24,7 +24,7 @@ function isTextField(el: EventTarget | null) {
 
 type Ctx = { engine: Engine; health: Health; restored: boolean; driver?: DemoDriver };
 
-export function useEngine(opts: Parameters<typeof bootEngine>[0] & { demo?: { silent: boolean } }) {
+export function useEngine(opts: Parameters<typeof bootEngine>[0] & { demo?: { silent: boolean; brisk?: boolean } }) {
   const [ctx, setCtx] = useState<Ctx | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, force] = useReducer((x: number) => x + 1, 0);
@@ -106,7 +106,7 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
     mock: params.has('mock'),
     sessionId: params.get('session') ?? undefined,
     fresh: params.has('new'),
-    demo: demo ? { silent: params.has('silent') } : undefined,
+    demo: demo ? { silent: params.has('silent'), brisk: params.has('brisk') } : undefined, // ?brisk: shorter pauses between demo steps
   });
   const engine = ctx?.engine;
   const driver = ctx?.driver;
