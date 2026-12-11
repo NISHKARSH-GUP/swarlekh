@@ -5,10 +5,10 @@ colors:
   light:
     paper: "#F7F4EC"        # page ground, warm exam-paper white
     sheet: "#FFFDF8"        # raised answer sheet
-    ink: "#1C1B19"          # body text, 16.1:1 on paper
-    ink-muted: "#55524B"    # secondary text, 7.4:1 on paper
+    ink: "#1C1B19"          # body text, 15.7:1 on paper (16.9:1 on sheet)
+    ink-muted: "#55524B"    # secondary text, 7.1:1 on paper
     rule: "#D9D3C4"         # ruled lines and borders (decorative only)
-    accent: "#2A3F8F"       # ink blue, the one accent, 9.0:1 on paper
+    accent: "#2A3F8F"       # ink blue, the one accent, 8.7:1 on paper
     accent-soft: "#E4E8F6"  # accent wash behind the live piece
     danger: "#8E2A1E"       # destructive text, always paired with a word
 typography:
@@ -45,7 +45,7 @@ motion:
 components:
   state-pill: "pill; icon + word (Idle / Listening / Command / Speaking); listening adds a slow pulse ring"
   sentence: "numbered margin (tabular), answer size text; the live piece sits in accent-soft with a dashed underline"
-  caption-bar: "bottom-fixed, sheet ground, ink text, 'Swarlekh said:' label; aria-live polite"
+  caption-bar: "bottom-fixed, sheet ground, ink text, 'Swarlekh said:' label; not a live region (the tool speaks every caption itself)"
   command-chip: "last command heard + result + Undo button"
   key-cap: "mono, 1px rule border, sm radius"
   timer: "mono tabular digits; under 5 minutes shows 'Low time' text, not only colour"
@@ -101,7 +101,8 @@ drop like paper on a desk. Corners are mostly small. The state pill is round.
   appears as a pending row reading "listening…" or "transcribing…".
 - **Command chip.** Shows what was heard, what happened, and an Undo button.
 - **Captions.** Everything Swarlekh says appears as text. The caption region is
-  `aria-live="polite"`. Errors use `assertive`.
+  not a live region: Swarlekh speaks every caption itself, and a screen reader
+  would say it twice (DECISIONS #7). Errors are prefixed "Problem:".
 - **Key caps.** Every shortcut is shown with its key cap on the matching
   on-screen button.
 

@@ -34,11 +34,12 @@ Open http://localhost:3000. It starts with no `.env` file and no API keys. To se
 Voice input and the Sarvam voice need a [Sarvam AI](https://dashboard.sarvam.ai) API key. Speech is billed to that key's account. This repository contains no key. There are three ways to add one:
 
 - **In your browser tab (works on a hosted copy too):** open `/settings` and use **Use your own key in this tab**. The key is checked with one short Sarvam request and kept only in that tab's session storage. The browser deletes it when the tab closes. It is sent with each speech request to the Swarlekh server, which passes it to Sarvam for that request only and neither stores nor logs it. Each visitor's speech uses their own account.
-- **Saved on your own server:** open http://localhost:3000/settings, paste the key under **Or save a key on this computer's server** and press **Check and save on server**. It takes effect at once, with no restart. The key goes to the Swarlekh server on your own computer, which tests it with one short Sarvam request. It is then saved in that server's data volume (`data/settings.json`, readable only by the server's user). The page shows only the last four characters. The key can be set or removed only from the computer running Swarlekh (`localhost`). Set `ALLOW_REMOTE_SETTINGS=1` to change this.
+- **Saved on your own server:** open http://localhost:3000/settings, paste the key under **Or save a key on this computer's server** and press **Check and save on server**. It takes effect at once, with no restart. The key goes to the Swarlekh server on your own computer, which tests it with one short Sarvam request. It is then saved in that server's data volume (`data/settings.json`, readable only by the server's user). The page shows only the last four characters. The key can be set or removed only from the computer running Swarlekh: the request must be addressed to `localhost` and arrive over a loopback connection. Docker hides the real address, so there `docker-compose.yml` publishes the port on 127.0.0.1 only and other devices cannot open the app at all. If you change that line to share the app on a network, only trust that network: in Docker the check then rests on the `Host` header, which a device on the network can fake. Set `ALLOW_REMOTE_SETTINGS=1` to lift the check.
 - **Hosted demo with the creator's key:** set the key as a secret environment variable on the host with `SARVAM_KEY_IS_SHARED=1` (see `.env.example`).
   - Pages say speech uses the creator's key and never show any part of it.
-  - `/settings` shows the estimated credits left. Sarvam has no balance API, so spend is counted at Sarvam's published prices. Only the server's key is counted, never a visitor's.
-  - There are no per-visitor or daily limits. The key is used until its balance is empty. Then visitors are asked to add their own key or type. You can optionally set a floor (`SARVAM_CREDITS_FLOOR`).
+  - Set `SARVAM_CREDITS_START` to the account's balance at deploy time. `/settings` then shows the estimated credits left. Sarvam has no balance API, so spend is counted at Sarvam's published prices. Only the server's key is counted, never a visitor's. Without `SARVAM_CREDITS_START` there is no estimate.
+  - There are no per-visitor or daily limits. The key is used until its balance is empty. Then visitors are asked to add their own key or type. You can optionally set a floor (`SARVAM_CREDITS_FLOOR`); it needs `SARVAM_CREDITS_START` too.
+  - When Sarvam reports the balance empty (402), the key is checked again every 10 minutes, so a top-up brings speech back without a restart.
   - A visitor's own key overrides the creator's for their tab only.
   - Never commit a key to the repository: a public repo or image would expose it to anyone.
 - **In `.env`:** if more than one key is set, Swarlekh uses the key in the tab first, then the key saved on the server, then `.env`.
@@ -50,7 +51,7 @@ Voice input and the Sarvam voice need a [Sarvam AI](https://dashboard.sarvam.ai)
 
 The key stays on the server and never reaches the browser. Without a key, the app falls back in this order:
 
-1. **Sarvam** (key set): Saaras v4 for recognition and Bulbul v3 for the voice.
+1. **Sarvam** (key set): Saaras v4 for recognition and Bulbul v4 Flash for the voice.
 2. **The browser's own speech recognition**, only where it works. Swarlekh judges this by behaviour, not by whether the feature exists. Firefox lacks it. Brave and some Chromium builds expose it but never return text. If Swarlekh's own pause detector hears speech and the browser returns nothing within 8 seconds, it moves to the next step and says so aloud. This mode keeps no audio.
 3. **Typed input.** The student types the answer and commands. Read-back uses the browser voice.
 
@@ -97,6 +98,9 @@ Commands are recognised in English in every session, and also in Hindi when the 
 - **Mishearings are tolerated.** The matcher handles number words, ordinals and homophones such as "to/too" for 2 and "for" for 4, plus near-miss spellings. All of these are checked against what the recogniser actually returned, not against assumed text.
 - **"Replace X with Y" when X occurs more than once** does nothing yet. Swarlekh says how many times X appears and asks which sentence.
 - **After a replace**, Swarlekh reads the changed sentence back, so a misheard new word is caught immediately.
+- **Commands wait for the last words.** A command that changes the answer (including the X key and the on-screen buttons) waits until the words just spoken are written down. If that takes too long (a lost connection), it changes nothing and says so. Reading, moving and time answer at once.
+- **After submitting**, nothing can change the answers; Swarlekh says so. Reading still works.
+- **When time is up**, Swarlekh says so at once, stops listening and tells the student how to hand in. Writing is not locked, because the supervisor decides when papers are collected, and the log shows when time ran out.
 
 **In Hindi** (when the answer language is Hindi; English commands keep working):
 
@@ -190,7 +194,7 @@ There is no login in this prototype. Anyone who can reach the server can open `/
 
 - **Browsers:** tests run in Chromium, Firefox and WebKit (Safari's engine). The microphone path is checked automatically in Chromium and Firefox, and by hand in Safari.
 - **CI:** every push runs `docker compose up` on a clean runner with no secrets. It then waits for port 3000, checks the main screen, and runs the unit tests, the demo test, accessibility checks, the fault drills and the walking-slice test. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
-- **Golden set:** 78 clips (every command twice, 15 English and 10 Hindi dictation sentences) went through Sarvam once. The raw responses are saved in `fixtures/responses`, and the tests replay them for free. Results are in [`docs/GOLDEN_REPORT.md`](docs/GOLDEN_REPORT.md). Targets were fixed before measuring:
+- **Golden set:** 78 clips (every command of the first release twice, 15 English and 10 Hindi dictation sentences; commands added since, and the Hindi commands, were checked separately with Sarvam's synthetic voices, DECISIONS #39 and #47) went through Sarvam once. The raw responses are saved in `fixtures/responses`, and the tests replay them for free. Results are in [`docs/GOLDEN_REPORT.md`](docs/GOLDEN_REPORT.md). Targets were fixed before measuring:
   - at least 90% of commands matched
   - zero wrong destructive actions
   - 95th-percentile feedback time under 3 s
@@ -233,4 +237,4 @@ Swarlekh differs in three ways: it handles long descriptive answers, it supports
 
 - **Where audio is stored.** Every captured piece is stored on the server that runs Swarlekh (`data/audio/<session>/` in the Docker volume) and in the student's browser (IndexedDB), so that nothing is lost on a bad connection.
 - **Sarvam.** Audio is sent to Sarvam only for transcription, through your own server and key.
-- **Deleting.** A supervisor can delete a session and all of its audio from the answer sheet. The demo saves nothing.
+- **Deleting.** A supervisor can delete a session and all of its audio from the answer sheet. That removes the server's copy and the copy in the supervisor's own browser. The student's browser keeps its own copy (answers and audio) until its site data is cleared, so clear it on shared exam computers. The demo saves nothing.
