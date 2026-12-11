@@ -24,3 +24,6 @@ deck/
 
 # Demo video: kept local, never committed
 video/
+
+# Candidate recording sounds, for the owner to choose from: kept local, never committed
+sound-options/
