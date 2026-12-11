@@ -6,6 +6,7 @@ import { SilentTts } from '../../web/src/speech/tts';
 import { ServerSync } from '../../web/src/engine/persist';
 import { SAMPLE_PAPER } from '../../shared/sample-paper';
 import { sentenceText } from '../../shared/document';
+import { verifyAudit } from '../../shared/audit';
 
 function make(opts: { now?: () => number; capture?: CaptureLike } = {}) {
   const e = new Engine({
@@ -165,6 +166,18 @@ describe('engine', () => {
     await e.runCommandText('submit');
     await e.runCommandText('confirm');
     expect(e.session.submitted).toBe(true);
+  });
+
+  it('keeps an answer record: one entry per change, a submit entry on confirm, verifiable', async () => {
+    const e = make();
+    await e.dictateText('An answer.');
+    await e.runCommandText('word count'); // no change, no entry
+    await e.runCommandText('delete sentence 1');
+    await e.runCommandText('undo');
+    await e.runCommandText('submit');
+    await e.runCommandText('confirm');
+    expect(e.session.audit!.map((x) => x.kind)).toEqual(['piece', 'edit', 'command', 'submit']);
+    expect(verifyAudit(SAMPLE_PAPER, e.session)).toMatchObject({ ok: true, changes: 3 });
   });
 
   it('timer announces at half time, 10, 5 and 1 minute, and waits for a gap in speech while listening', async () => {

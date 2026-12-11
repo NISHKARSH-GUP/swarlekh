@@ -14,6 +14,7 @@ import { KeyNotSetError, NetworkError, type SttProvider } from '../speech/stt';
 import type { TtsProvider } from '../speech/tts';
 import { play } from '../speech/sounds';
 import type { BrowserLiveStt } from '../speech/browser-stt';
+import { recordChanges, recordSubmit } from '../../../shared/audit';
 import { saveLocal, putAudio, getAudio, type ServerSync, type Saved } from './persist';
 
 export type UiState = 'idle' | 'listening' | 'command' | 'speaking';
@@ -162,6 +163,8 @@ export class Engine {
   /** Persist after every change: locally at once, to the server debounced. */
   private commit() {
     this.session.updatedAt = this.now();
+    // answer record: one entry per answer that changed, named after what caused it (DECISIONS #39)
+    recordChanges(this.session, this.paper, this.session.log[this.session.log.length - 1]?.type ?? 'change', this.session.updatedAt);
     if (!this.deps.ephemeral) saveLocal({ session: this.session, history: this.history.toJSON() });
     this.deps.sync.scheduleSession(this.session);
     this.emit();
@@ -736,6 +739,7 @@ export class Engine {
         this.pendingSubmit = false;
         this.session.submitted = true;
         this.log('submit');
+        recordSubmit(this.session, this.paper, this.now());
         return this.feedback(heard, 'Submitted. Your answers are saved. You can stop now.', false);
       case 'cancel':
         if (this.pendingReplace) this.pendingReplace = null;
