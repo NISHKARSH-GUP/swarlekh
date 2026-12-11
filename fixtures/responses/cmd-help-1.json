@@ -1,11 +1,11 @@
 {
  "id": "cmd-help-1",
  "transcript": "Help.",
- "ms": 192,
+ "ms": 178,
  "source": "human",
- "recordedAt": "2026-12-11T03:02:47.195Z",
+ "recordedAt": "2026-12-11T03:15:38.644Z",
  "raw": {
-  "request_id": "20261211_6c028757-c213-463a-a87b-f9a78535b0be",
+  "request_id": "20261211_552b2bca-af06-4a54-ac10-e97d2abcf72e",
   "transcript": "Help.",
   "language_code": "en-IN"
  }

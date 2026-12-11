@@ -1,11 +1,11 @@
 {
  "id": "cmd-delete-last-1",
  "transcript": "Delete the last sentence.",
- "ms": 239,
+ "ms": 215,
  "source": "human",
- "recordedAt": "2026-12-11T03:02:42.064Z",
+ "recordedAt": "2026-12-11T03:15:32.847Z",
  "raw": {
-  "request_id": "20261211_c3e53303-a2b0-4d04-8a69-048f6d69d6a6",
+  "request_id": "20261211_6e99b199-f3e5-44c2-8467-e445fadd136a",
   "transcript": "Delete the last sentence.",
   "language_code": "en-IN"
  }

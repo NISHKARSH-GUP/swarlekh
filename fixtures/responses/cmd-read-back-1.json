@@ -1,11 +1,11 @@
 {
  "id": "cmd-read-back-1",
  "transcript": "Read that back.",
- "ms": 177,
+ "ms": 292,
  "source": "human",
- "recordedAt": "2026-12-11T03:02:41.623Z",
+ "recordedAt": "2026-12-11T03:15:32.441Z",
  "raw": {
-  "request_id": "20261211_61d38fe7-2ec6-4048-8d3f-314e48a962bd",
+  "request_id": "20261211_b1d5bfd7-e17f-414a-984f-d562442d5f0f",
   "transcript": "Read that back.",
   "language_code": "en-IN"
  }
