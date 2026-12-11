@@ -81,3 +81,37 @@ test('walking slice: listen, pause-cut, transcribe, read back, edit by command',
   await page.getByRole('button', { name: 'Play the recording behind this sentence' }).first().click();
   console.log(logs.filter((l) => /error/i.test(l)).join('\n'));
 });
+
+// Hold to talk (noisy rooms): records only while Space is held, as one 16 kHz clip with pre-roll, no voice detector.
+test('hold to talk: Space held records one clip; let go and it is transcribed and read back', async ({ page }) => {
+  await page.goto('/write?new');
+  await page.keyboard.press('Space'); // begin
+  await expect(page.getByTestId('caption')).toContainText('Question 1 of 3');
+  await page.getByLabel('Hold Space to talk (for noisy rooms)').check();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('Escape'); // stop the question being read
+  await page.evaluate(() => {
+    const w = window as unknown as { __clips: { name: string; size: number; kind: string }[] };
+    w.__clips = [];
+    const orig = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (String(input).endsWith('/api/stt') && init?.body instanceof FormData) {
+        const f = init.body.get('file') as File;
+        w.__clips.push({ name: f.name, size: f.size, kind: String(init.body.get('kind')) });
+      }
+      return orig(input, init);
+    };
+  });
+  await page.waitForTimeout(700);
+  await page.keyboard.down('Space');
+  await expect(page.getByRole('button', { name: /Recording… let go to stop/ })).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.keyboard.up('Space');
+  await expect(page.locator('.sentences li[data-n="1"] .text')).toHaveText('Photosynthesis happens in the leaves.');
+  await expect(page.getByTestId('caption')).toHaveText('Stopped. You added: Photosynthesis happens in the leaves.');
+  const clips = await page.evaluate(() => (window as unknown as { __clips: { name: string; size: number; kind: string }[] }).__clips);
+  expect(clips.length).toBe(1);
+  expect(clips[0]).toMatchObject({ name: 'clip.wav', kind: 'dictation' });
+  expect(clips[0].size).toBeGreaterThan(44 + 1.8 * 32000); // 1.5 s held + pre-roll, 32 kB a second
+  await expect(page.getByRole('button', { name: /Hold to talk/ })).toBeVisible();
+});
