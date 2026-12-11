@@ -90,6 +90,7 @@ Commands are recognised in English in every session, and also in Hindi when the 
 | Status | time left · word count · which questions are unanswered |
 | Finish | submit (spoken summary), then confirm or cancel |
 | Help | help · what can I say |
+| Voice | faster · slower · normal speed (also the `-` and `=` keys) |
 
 - **Mishearings are tolerated.** The matcher handles number words, ordinals and homophones such as "to/too" for 2 and "for" for 4, plus near-miss spellings. All of these are checked against what the recogniser actually returned, not against assumed text.
 - **"Replace X with Y" when X occurs more than once** does nothing yet. Swarlekh says how many times X appears and asks which sentence.
@@ -105,6 +106,7 @@ Commands are recognised in English in every session, and also in Hindi when the 
 | Status | कितना समय बचा है · कितने शब्द · कौन से सवाल बाकी हैं |
 | Finish | जमा करो, then हां or नहीं |
 | Help | मदद (the list is read in Hindi) |
+| Voice | तेज़ बोलो · धीरे बोलो · सामान्य गति |
 
 Replies other than help are still spoken in English.
 
