@@ -48,13 +48,24 @@ test.describe('@container', () => {
 
     const preview = page.getByRole('region', { name: /Preview: 4 questions, 1 to check/ });
     await expect(preview).toBeVisible();
-    const items = preview.locator('ol.preview > li');
+    const items = page.locator('ol.preview > li');
     await expect(items.nth(0)).toContainText(/multiple choice/i);
     await expect(items.nth(0).locator('.preview-options li')).toHaveText(['Oxygen', 'Carbon dioxide', 'Nitrogen', 'Helium']);
     await expect(items.nth(1)).toContainText('2(a).');
     await expect(items.nth(1)).toContainText('either this or question 3');
     await expect(items.nth(3)).toContainText('Describe it in words');
     await expect(preview.getByRole('button', { name: 'Listen to question 1 as the student hears it' })).toBeVisible();
+
+    // Edit puts the cursor at the end of that question's text, before its marks; a description clears the warning
+    await preview.getByRole('button', { name: 'Edit question 4 in the questions box' }).click();
+    const box = page.getByLabel('Questions, one per line');
+    await expect(box).toBeFocused();
+    const before = await box.evaluate((t: HTMLTextAreaElement) => t.value.slice(0, t.selectionStart));
+    expect(before.endsWith('Describe the figure of the heart given below.')).toBe(true);
+    await page.keyboard.type(' [Figure: a heart with four chambers]');
+    await expect(items.nth(3)).not.toContainText('Describe it in words');
+    await expect(items.nth(3)).toContainText('3 marks');
+    await expect(page.getByRole('region', { name: /Preview: 4 questions$/ })).toBeVisible();
 
     if (!axeCrashesHere(browserName)) {
       await settled(page);

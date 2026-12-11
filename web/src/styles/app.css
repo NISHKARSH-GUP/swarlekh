@@ -374,3 +374,4 @@ section + section { margin-top: 48px; }
 .ai-help summary { cursor: pointer; font-weight: 600; }
 .prompt-text { white-space: pre-wrap; font: 14px/1.5 var(--font-mono); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 12px; max-height: 320px; overflow: auto; }
 .preview > li { margin: 10px 0 14px; }
+.preview-actions { display: flex; gap: 8px; margin-top: 6px; }

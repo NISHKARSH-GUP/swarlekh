@@ -3,26 +3,57 @@
 import type { Question } from './types';
 import { detectKind, optionLine } from './objective';
 
+interface Group {
+  line: string;
+  options: string[];
+  orBefore: boolean;
+  /** Where the question's own line is in the block: line index and character offsets (for "Edit"). */
+  at: { line: number; start: number; end: number };
+}
+
+/** Option lines belong to the question above them; a line "OR" joins the questions on either side into a choice. */
+function groupLines(block: string): Group[] {
+  const groups: Group[] = [];
+  let or = false;
+  let offset = 0;
+  block.split('\n').forEach((raw, n) => {
+    const from = offset;
+    offset += raw.length + 1;
+    const l = raw.trim();
+    if (!l) return;
+    if (/^\(?\s*or\s*\)?$/i.test(l)) {
+      or = groups.length > 0;
+      return;
+    }
+    const opt = optionLine(l);
+    const last = groups[groups.length - 1];
+    if (opt && last && opt[0] === last.options.length && !or) last.options.push(opt[1]);
+    else {
+      const start = from + raw.indexOf(l);
+      groups.push({ line: l, options: [], orBefore: or, at: { line: n, start, end: start + l.length } });
+    }
+    or = false;
+  });
+  return groups;
+}
+
+/**
+ * Where to put the cursor to edit each question in the block: the end of its text, before any marks or word
+ * limit written at the end of the line, so that what is typed becomes part of the question.
+ */
+export function questionCarets(block: string): { line: number; caret: number }[] {
+  return groupLines(block).map(({ line, at }) => {
+    const tail = line.match(/\s*(?:[([]\s*\d+\s*(?:marks?)?\s*(?:[,;]\s*\d+\s*words?)?\s*[)\]]|(?:\|\s*\d*\s*)+)\s*$/i);
+    return { line: at.line, caret: at.end - (tail ? tail[0].length : 0) };
+  });
+}
+
 /**
  * Question types are read from the text (shared/objective.ts): "True or false: …", blanks written as ____, and
  * multiple choice as a question line followed by option lines "A) …", "B) …".
  */
 export function parseQuestions(block: string): Question[] {
-  const lines = block.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  // option lines belong to the question above them; a line "OR" joins the questions on either side into a choice
-  const groups: { line: string; options: string[]; orBefore: boolean }[] = [];
-  let or = false;
-  for (const l of lines) {
-    if (/^\(?\s*or\s*\)?$/i.test(l)) {
-      or = groups.length > 0;
-      continue;
-    }
-    const opt = optionLine(l);
-    const last = groups[groups.length - 1];
-    if (opt && last && opt[0] === last.options.length && !or) last.options.push(opt[1]);
-    else groups.push({ line: l, options: [], orBefore: or });
-    or = false;
-  }
+  const groups = groupLines(block);
   const qs = groups.map(({ line, options }, i) => {
     const q = parseLine(line, i);
     if (options.length >= 2) return { ...q, kind: 'mcq' as const, options };

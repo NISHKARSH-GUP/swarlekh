@@ -3,14 +3,18 @@
 import type { Question } from './types';
 import { kindOf } from './objective';
 
-const FIGURE = /\b(?:figure|fig\.|diagram|graph|map|picture|image|photograph|table|chart|shown (?:below|above|alongside)|given (?:below|above)|following (?:figure|diagram|table))\b/i;
+// A picture is mentioned outright, or a graph, table, chart or map is pointed at ("the graph given below",
+// "the following table"). "A graph is plotted with load on the Y-axis" describes it in words and is not flagged.
+const FIGURE = /\b(?:figure|fig\.|diagram|picture|image|photograph)\b|\b(?:given|shown|following|below|above|adjacent|accompanying)\s+(?:\w+\s+){0,2}(?:graph|table|chart|map)s?\b|\b(?:graph|table|chart|map)s?\s+(?:\w+\s+){0,2}(?:given|shown|below|above|alongside)\b/i;
 
 export function questionWarnings(q: Question): string[] {
   const w: string[] = [];
   const t = q.text.trim();
   if (t.length < 12 || /^\(no text found\)$/.test(t)) w.push('Very little text was found for this question.');
   if (t.includes('□') || (q.options ?? []).some((o) => o.includes('□'))) w.push('Some symbols could not be read (shown as □). Write them in words.');
-  if (FIGURE.test(t)) w.push('Mentions a figure, table or picture the student cannot see. Describe it in words in the question.');
+  // "Draw a ray diagram" asks for a drawing; it does not point at one
+  const described = /\[\s*(?:figure|fig\.|diagram|table|graph|chart|picture|map|image|photograph)\s*:/i.test(t);
+  if (!described && FIGURE.test(t.replace(/\bdraw\w*\s+(?:\w+\s+){0,3}(?:diagram|figure|graph|picture)s?\b/gi, ''))) w.push('Mentions a figure, table or picture the student cannot see. Describe it in words in the question, for example [Figure: …].');
   if (kindOf(q) === 'mcq' && (q.options?.length ?? 0) < 3) w.push(`Only ${q.options?.length ?? 0} options were found.`);
   if (kindOf(q) === 'mcq' && (q.options ?? []).some((o) => !o.trim())) w.push('One of the options is empty.');
   if (/\bsection\s+[a-e]\b/i.test(t) && t.length < 80) w.push('This looks like a section heading, not a question.');

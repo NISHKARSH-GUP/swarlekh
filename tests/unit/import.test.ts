@@ -152,3 +152,21 @@ describe('review and the AI prompt', () => {
     expect(qs[4].choiceGroup).toBe(qs[3].choiceGroup);
   });
 });
+
+describe('review: figures and the Edit cursor', () => {
+  it('flags a figure the student is pointed at, not one described or asked for', async () => {
+    const flag = (t: string) => questionWarnings(parseQuestions(`1. ${t}`)[0]).some((w) => /figure/.test(w));
+    expect(flag('For a lever, a graph is plotted with load on the Y-axis and effort on the X-axis. What is the slope?')).toBe(false);
+    expect(flag('Draw a labelled ray diagram for a convex lens.')).toBe(false);
+    expect(flag('Study the graph given below and answer.')).toBe(true);
+    expect(flag('The following table shows the data.')).toBe(true);
+    expect(flag('In the given figure, name the part.')).toBe(true);
+    expect(flag('In the given figure [Figure: a heart with four chambers, the left ventricle marked X], name X.')).toBe(false);
+  });
+  it('puts the Edit cursor at the end of each question, before its marks', async () => {
+    const { questionCarets } = await import('../../shared/paper');
+    const b = '\n1. What is a cell? (2 marks)\n  2. Pick\nA) x\nB) y\nOR\n3. Define force | 3 | 60\r\n4. Plain';
+    const at = questionCarets(b).map((c) => b.slice(c.caret - 5, c.caret));
+    expect(at).toEqual(['cell?', ' Pick', 'force', 'Plain']);
+  });
+});

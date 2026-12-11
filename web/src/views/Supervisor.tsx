@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Paper, SessionState, LanguageCode } from '../../../shared/types';
 import { LANGUAGES } from '../../../shared/types';
-import { parseQuestions } from '../../../shared/paper';
+import { parseQuestions, questionCarets } from '../../../shared/paper';
 import { summarise, summaryCsv, fmtDuration } from '../../../shared/summary';
 import { roomCounts, type RoomStatus, type RoomSummary } from '../../../shared/room';
 import { sentenceText, answerWords } from '../../../shared/document';
@@ -254,6 +254,22 @@ interface ImportNote {
   failed?: boolean;
 }
 
+/** How far down a textarea's content a character offset sits, measured with an off-screen copy of the box. */
+function caretTop(ta: HTMLTextAreaElement, offset: number): number {
+  const cs = getComputedStyle(ta);
+  const div = document.createElement('div');
+  for (const k of ['font', 'letterSpacing', 'lineHeight', 'padding', 'border', 'boxSizing', 'tabSize'] as const) div.style[k] = cs[k];
+  Object.assign(div.style, { position: 'absolute', visibility: 'hidden', top: '0', left: '-9999px', width: `${ta.clientWidth}px`, whiteSpace: 'pre-wrap', overflowWrap: 'break-word' });
+  div.textContent = ta.value.slice(0, offset);
+  const mark = document.createElement('span');
+  mark.textContent = '\u200b';
+  div.appendChild(mark);
+  document.body.appendChild(div);
+  const top = mark.offsetTop;
+  div.remove();
+  return top;
+}
+
 /** Plays a question exactly as the student will hear it, with the same voice when Sarvam is set up. */
 function useListen() {
   const tts = useRef<TtsProvider | null>(null);
@@ -285,7 +301,19 @@ export function NewPaper() {
   const [maxMarks, setMaxMarks] = useState<number | undefined>();
   const [copied, setCopied] = useState('');
   const listen = useListen();
+  const qBox = useRef<HTMLTextAreaElement | null>(null);
   const questions = useMemo(() => parseQuestions(block), [block]);
+  const carets = useMemo(() => questionCarets(block), [block]);
+  /** Edit: put the cursor at the end of that question's text in the box, scrolled into view. */
+  const editQuestion = (i: number) => {
+    const ta = qBox.current;
+    const c = carets[i];
+    if (!ta || !c) return;
+    ta.scrollIntoView({ block: 'center' });
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(c.caret, c.caret);
+    ta.scrollTop = Math.max(0, caretTop(ta, c.caret) - ta.clientHeight / 3);
+  };
   const checks = useMemo(() => questions.map(questionWarnings), [questions]);
   const toCheck = checks.filter((c) => c.length).length;
   const overall = useMemo(() => paperWarnings(questions, maxMarks), [questions, maxMarks]);
@@ -405,7 +433,7 @@ export function NewPaper() {
             and put multiple-choice options on the lines below the question as <code>A) …</code>, <code>B) …</code>.
             A line with only <code>OR</code> between two questions means the student answers one of them.
           </p>
-          <textarea id="p-q" aria-describedby="p-q-hint" rows={8} value={block} onChange={(e) => setBlock(e.target.value)} />
+          <textarea id="p-q" ref={qBox} aria-describedby="p-q-hint" rows={12} value={block} onChange={(e) => setBlock(e.target.value)} />
 
           {questions.length > 0 && (
             <section aria-labelledby="prev-h">
@@ -432,6 +460,10 @@ export function NewPaper() {
                           {checks[i].map((w, k) => <li key={k}>{w}</li>)}
                         </ul>
                       )}
+                      <span className="preview-actions">
+                      <button type="button" className="btn small" aria-label={`Edit question ${q.number} in the questions box`} onClick={() => editQuestion(i)}>
+                        Edit
+                      </button>
                       <button
                         type="button"
                         className="btn small"
@@ -440,6 +472,7 @@ export function NewPaper() {
                       >
                         {listen.playing === q.id ? 'Stop' : 'Listen'}
                       </button>
+                      </span>
                     </li>
                   );
                 })}
