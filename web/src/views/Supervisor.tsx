@@ -357,15 +357,17 @@ function AnswerRecord({ r }: { r: AuditResult }) {
 }
 
 export function SessionSheet({ id }: { id: string }) {
-  const sess = useJson<SessionState>(`/api/sessions/${encodeURIComponent(id)}`);
+  // live while the candidate writes: refreshed every 5 s until submitted (the typed review value is kept)
+  const sess = useJson<SessionState>(`/api/sessions/${encodeURIComponent(id)}`, 5000, (d) => !d?.submitted);
   const paper = useJson<Paper>(sess.data ? `/api/papers/${encodeURIComponent(sess.data.paperId)}` : null);
   const [errs, setErrs] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const savedErrs = sess.data?.review?.uncorrectedErrors;
   useEffect(() => {
-    if (sess.data?.review?.uncorrectedErrors !== undefined) setErrs(String(sess.data.review.uncorrectedErrors));
-  }, [sess.data]);
+    if (savedErrs !== undefined) setErrs(String(savedErrs));
+  }, [savedErrs]);
 
   if (sess.error) return (<><SupHeader title="Answer sheet" /><main id="main" className="page narrow"><h1>Session not found</h1><p><a href="/supervisor">Back to sessions</a></p></main></>);
   if (!sess.data || !paper.data) return <main id="main" className="page narrow" aria-busy="true"><p>Loading…</p></main>;
