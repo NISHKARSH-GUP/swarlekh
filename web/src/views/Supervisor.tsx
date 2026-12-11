@@ -6,6 +6,7 @@ import { LANGUAGES } from '../../../shared/types';
 import { parseQuestions } from '../../../shared/paper';
 import { summarise, summaryCsv, fmtDuration } from '../../../shared/summary';
 import { sentenceText, answerWords } from '../../../shared/document';
+import { verifyAudit, type AuditResult } from '../../../shared/audit';
 import { deleteSessionAudio, forgetLocal } from '../engine/persist';
 
 function useJson<T>(url: string | null) {
@@ -202,6 +203,26 @@ function AudioTrail({ sessionId, pieceIds }: { sessionId: string; pieceIds: stri
   );
 }
 
+/** The answer record line in the sheet header. Plain words, no colour-only meaning, printed. */
+function AnswerRecord({ r }: { r: AuditResult }) {
+  if (r.ok) {
+    return (
+      <p className="meta answer-record">
+        <strong>Answer record:</strong> Record intact · {r.changes} change{r.changes === 1 ? '' : 's'} · verification code <span className="code">{r.code || 'none (no changes yet)'}</span>
+        {r.changesAfterSubmit > 0 && <> · {r.changesAfterSubmit} change{r.changesAfterSubmit === 1 ? '' : 's'} recorded after submission</>}
+      </p>
+    );
+  }
+  return (
+    <div className="meta answer-record">
+      <p><strong>Answer record: {r.recorded ? 'not intact.' : 'none.'}</strong>{r.code && <> Verification code of the record as it stands: <span className="code">{r.code}</span>.</>}</p>
+      <ul>
+        {r.problems.map((x, i) => <li key={i}>{x}</li>)}
+      </ul>
+    </div>
+  );
+}
+
 export function SessionSheet({ id }: { id: string }) {
   const sess = useJson<SessionState>(`/api/sessions/${encodeURIComponent(id)}`);
   const paper = useJson<Paper>(sess.data ? `/api/papers/${encodeURIComponent(sess.data.paperId)}` : null);
@@ -218,6 +239,7 @@ export function SessionSheet({ id }: { id: string }) {
   const s = sess.data;
   const p = paper.data;
   const m = summarise(p, s);
+  const record = verifyAudit(p, s);
 
   const saveReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -249,12 +271,13 @@ export function SessionSheet({ id }: { id: string }) {
           <p className="eyebrow">Answer sheet · {s.submitted ? 'Submitted' : 'In progress'}</p>
           <h1>{p.title}</h1>
           <p className="meta">Session {s.id} · started {dt(s.startedAt ?? s.createdAt)} · {langName(s.language ?? p.language)} · written by dictation with Swarlekh. No text was generated or reworded by the tool.</p>
+          <AnswerRecord r={record} />
         </div>
 
         <div className="no-print actions">
           <button className="btn" onClick={() => window.print()}>Print or save as PDF</button>
           <button className="btn" onClick={() => download(`swarlekh-${s.id}-benchmark.csv`, summaryCsv(p, s), 'text/csv')}>Download benchmark (CSV)</button>
-          <button className="btn" onClick={() => download(`swarlekh-${s.id}.json`, JSON.stringify({ paper: p, session: s, summary: m }, null, 2), 'application/json')}>Download full log (JSON)</button>
+          <button className="btn" onClick={() => download(`swarlekh-${s.id}.json`, JSON.stringify({ paper: p, session: s, summary: m, answerRecord: record }, null, 2), 'application/json')}>Download full log (JSON)</button>
         </div>
 
         <section aria-labelledby="sum-h" className="summary">

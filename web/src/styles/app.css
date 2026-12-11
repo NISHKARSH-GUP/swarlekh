@@ -169,6 +169,9 @@ section + section { margin-top: 48px; }
 .trail { padding-left: 16px; }
 .danger { border-top: 1px solid var(--rule); padding-top: 24px; }
 .danger-btn { color: var(--danger); border-color: var(--danger); }
+.answer-record { color: var(--ink); }
+.answer-record .code { font-family: var(--font-mono); letter-spacing: 0.05em; }
+.answer-record ul { margin: 4px 0 0; padding-left: 1.2em; }
 .confirm { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .write-lang { display: flex; flex-direction: column; gap: 4px; }
 .write-lang label { font-size: 15px; color: var(--ink-muted); }
