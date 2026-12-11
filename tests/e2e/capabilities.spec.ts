@@ -53,3 +53,33 @@ test.describe('@browsers', () => {
     expect(String(r.command)).toMatch(/^audio\/(wav|webm|ogg|mp4)/);
   });
 });
+
+test.describe('@browsers', () => {
+  test('reading speed: voice audio plays faster, with its pitch kept', async ({ page }) => {
+    await page.goto('/');
+    const r = await page.evaluate(async () => {
+      const manifest = (await (await fetch('/audio/phrases/manifest.json')).json()) as Record<string, string>;
+      const file = `/audio/phrases/${manifest['Normal speed.'] ?? Object.values(manifest)[0]}`;
+      const time = (rate: number) => new Promise<number>((resolve, reject) => {
+        const a = new Audio(file);
+        a.muted = true; // allowed to play without a click in every browser
+        a.preservesPitch = true;
+        a.playbackRate = rate;
+        let t0 = 0;
+        a.onplaying = () => { t0 = performance.now(); };
+        a.onended = () => resolve(performance.now() - t0);
+        a.onerror = () => reject(new Error('audio error'));
+        a.play().catch(reject);
+      });
+      const normal = await time(1);
+      const double = await time(2);
+      const probe = new Audio();
+      probe.preservesPitch = true;
+      probe.playbackRate = 2;
+      return { normal, double, pitchKept: probe.preservesPitch, rate: probe.playbackRate };
+    });
+    expect(r.rate).toBe(2);
+    expect(r.pitchKept).toBe(true);
+    expect(r.double).toBeLessThan(r.normal * 0.75); // about half the time; generous for slow CI machines
+  });
+});
