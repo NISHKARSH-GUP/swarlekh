@@ -87,4 +87,18 @@ export interface SessionState {
   metrics?: { feedbackMs: { kind: 'command' | 'piece' | 'tick'; ms: number }[] };
   language?: LanguageCode; // answer language chosen by the student
   review?: { uncorrectedErrors?: number; note?: string }; // entered by a supervisor after reading the sheet
+  audit?: AuditEntry[]; // tamper-evident record of every answer change (shared/audit.ts)
+  /** Server-owned: saves whose record did not continue the stored one. Never taken from the client. */
+  integrity?: { breaks: { at: number; storedLength: number; receivedLength: number }[] };
+}
+
+/** One link in the answer record. hash = sha256(prev + JSON of [seq, t, kind, qid, digest]). */
+export interface AuditEntry {
+  seq: number; // 1-based position in the chain
+  t: number;
+  kind: string; // what caused it: the latest log event type ('edit', 'piece', ...), 'change' or 'submit'
+  qid: string; // question id, or '*' for submit
+  digest: string; // answerDigest of that question (for submit: over all question digests)
+  prev: string; // hash of the entry before, or GENESIS
+  hash: string;
 }
