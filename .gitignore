@@ -27,3 +27,6 @@ video/
 
 # Candidate recording sounds, for the owner to choose from: kept local, never committed
 sound-options/
+
+# Real question papers for testing upload: CBSE/CISCE material, kept local, never committed
+papers-local/
