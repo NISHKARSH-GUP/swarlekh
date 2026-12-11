@@ -1,11 +1,11 @@
 {
  "id": "cmd-help-2",
  "transcript": "What can I say?",
- "ms": 283,
+ "ms": 187,
  "source": "human",
- "recordedAt": "2026-11-27T20:06:09.442Z",
+ "recordedAt": "2026-12-11T03:02:47.386Z",
  "raw": {
-  "request_id": "20261127_1b3b2dd9-58c6-4c67-9104-ada04c87d44b",
+  "request_id": "20261211_56b2e09a-325f-4dac-97d8-265f1fe898f4",
   "transcript": "What can I say?",
   "language_code": "en-IN"
  }

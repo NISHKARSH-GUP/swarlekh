@@ -9,8 +9,8 @@ Generated from saved provider responses in `fixtures/responses` (78 human clips,
 | Replace: right target, new word misheard | 0 | (reported; read back at once, undo fixes) | |
 | Dictation WER, English | 0.0% | (reported) | |
 | Dictation WER, Hindi | 2.3% | (reported) | |
-| Recognition time, median | 256 ms | | |
-| Recognition time, 95th percentile | 515 ms | < 3000 ms end to end | meets target |
+| Recognition time, median | 231 ms | | |
+| Recognition time, 95th percentile | 928 ms | < 3000 ms end to end | meets target |
 
 Recognition time is the server round trip to Sarvam. End-to-end feedback adds the pause detector (900 ms of silence for dictation; none for hold-C commands) and the first audio of the spoken reply; the in-app session log records that as `metrics.feedbackMs`.
 
