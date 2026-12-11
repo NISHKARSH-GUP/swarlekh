@@ -18,6 +18,10 @@ export function questionWarnings(q: Question): string[] {
   if (!described && FIGURE.test(t.replace(/\bdraw\w*\s+(?:\w+\s+){0,3}(?:diagram|figure|graph|picture)s?\b/gi, ''))) w.push('Mentions a figure, table or picture the student cannot see. Describe it in words in the question, for example [Figure: …].');
   if (kindOf(q) === 'mcq' && (q.options?.length ?? 0) < 3) w.push(`Only ${q.options?.length ?? 0} options were found.`);
   if (kindOf(q) === 'mcq' && (q.options ?? []).some((o) => !o.trim())) w.push('One of the options is empty.');
+  // "(a) Define velocity. (b) Define acceleration." under a heading reads as options, but they are parts to answer
+  const partLike = (q.options ?? []).filter((o) => /\?\s*$/.test(o) || /^(?:define|explain|state|describe|write|name|give|list|what|why|how|draw|calculate|find|discuss|compare|distinguish|mention)\b/i.test(o.trim())).length;
+  if (kindOf(q) === 'mcq' && partLike >= 2)
+    w.push('This was read as multiple choice, but its options look like parts to answer. If so, write each part as its own question, for example 2(a), 2(b), with its marks.');
   if (/\bsection\s+[a-e]\b/i.test(t) && t.length < 80) w.push('This looks like a section heading, not a question.');
   if (t.length > 1500) w.push('This is very long. If it contains several questions, split them.');
   return w;

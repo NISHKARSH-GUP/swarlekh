@@ -76,6 +76,9 @@ const ANSWER_WORDS: Record<string, string> = {
 };
 const tokens = (text: string) => normalise(text).map((t) => ANSWER_WORDS[t] ?? t);
 
+/** Words that turn an answer into its opposite. */
+const NEGATION = new Set(['not', 'no', 'never', 'isnt', 'isn', 'aint', 'wrong', 'nahi', 'नहीं', 'नही', 'न', 'मत', 'गलत']);
+
 /** Words that may surround an answer without changing it. "not" is deliberately absent. */
 const SURROUND = new Set([
   'the', 'answer', 'is', 'it', 'its', 'my', 'i', 'think', 'say', 'this', 'that', 'thats', 'statement', 'choose', 'pick',
@@ -97,7 +100,7 @@ export function readTrueFalse(text: string): TrueFalseResult {
 
 export type McqResult =
   | { ok: true; index: number; via: 'letter' | 'words' | 'both' }
-  | { ok: false; reason: 'none' | 'several' | 'extra'; heard?: string }
+  | { ok: false; reason: 'none' | 'several' | 'extra' | 'negated'; heard?: string }
   | { ok: false; reason: 'conflict'; said: number; matches: number };
 
 /** After "option", recognisers sometimes write a letter as a word. */
@@ -141,6 +144,7 @@ function overlap(spoken: string[], option: string) {
  */
 export function readMcq(text: string, options: string[]): McqResult {
   const t = tokens(text);
+
   const letters: number[] = [];
   const rest: string[] = [];
   for (let i = 0; i < t.length; i++) {
@@ -163,6 +167,10 @@ export function readMcq(text: string, options: string[]): McqResult {
   }
   const distinct = [...new Set(letters)];
   if (distinct.length > 1) return { ok: false, reason: 'several' };
+  // "It is not oxygen" names what the answer is not: refused, the same rule as true or false. A negative word
+  // that belongs to an option ("None of these", "No change") is that option's own text, not a negation.
+  const optionWords = new Set(options.flatMap((o) => tokens(o)));
+  if (t.some((w) => NEGATION.has(w) && !optionWords.has(w))) return { ok: false, reason: 'negated', heard: text.trim() };
 
   const scored = options.map((o, i) => ({ i, ...overlap(content, o) }));
   const strong = scored.filter((s) => s.score >= 0.6 && s.extra <= Math.max(1, Math.floor(tokens(options[s.i]).length / 2)));

@@ -146,9 +146,9 @@ describe('answer record', () => {
     recordChoice(s, QA.choiceGroup!, QA.id, 1);
     expect(verifyAudit(PAPER, s).ok).toBe(true);
     s.choices = { [QA.choiceGroup!]: QB.id }; // edited in the file, not recorded
-    expect(verifyAudit(PAPER, s).problems).toEqual(['The choice between questions 2 and 3 does not match its last recorded version.']);
+    expect(verifyAudit(PAPER, s).problems).toEqual(['The choice between question 2(a) (said as question 2) and question 2(b) (said as question 3) does not match its last recorded version.']);
     delete s.choices;
-    expect(verifyAudit(PAPER, s).problems).toEqual(['The choice between questions 2 and 3 does not match its last recorded version.']);
+    expect(verifyAudit(PAPER, s).problems).toEqual(['The choice between question 2(a) (said as question 2) and question 2(b) (said as question 3) does not match its last recorded version.']);
   });
 
   it('keeps the earlier submit digest when no choice was made, and covers choices when one was', () => {

@@ -490,15 +490,19 @@ export function NewPaper() {
 
 /** Internal choice on the answer sheet: which alternative the examiner marks, in words (DECISIONS #47). */
 function ChoiceLine({ q, questions, s }: { q: Paper['questions'][number]; questions: Paper['questions']; s: SessionState }) {
-  const others = alternativesOf(questions, q).map((o) => `question ${o.label ?? o.number}`).join(' or ');
+  const alts = alternativesOf(questions, q);
+  const name = (o: Paper['questions'][number]) => `question ${o.label ?? o.number}`;
+  const others = alts.map(name).join(' or ');
+  const answeredOthers = alts.filter((o) => isAnswered(o, s.answers[o.id]));
+  const pair = alts.length === 1;
   const status = choiceStatus(questions, s.answers, s.choices, q);
   const text: Record<string, string> = {
     chosen: 'Chosen by the student to be marked.',
     not_chosen: 'Not chosen by the student. Do not mark; the answer is kept for the record.',
-    only_answered: 'The only one of the two answered. Mark this one.',
-    other_answered: `Not attempted; ${others} was answered instead.`,
-    undecided: 'Both were answered and the student did not choose. The examiner decides which to mark.',
-    open: 'Neither was answered.',
+    only_answered: `The only one of the ${pair ? 'two' : alts.length + 1} answered. Mark this one.`,
+    other_answered: `Not attempted; ${answeredOthers.map(name).join(' and ')} ${answeredOthers.length > 1 ? 'were' : 'was'} answered instead.`,
+    undecided: `${pair ? 'Both were' : 'More than one was'} answered and the student did not choose. The examiner decides which to mark.`,
+    open: pair ? 'Neither was answered.' : 'None was answered.',
   };
   return (
     <p className="choice-line" data-testid={`choice-${q.id}`}>
@@ -596,6 +600,13 @@ export function SessionSheet({ id }: { id: string }) {
   const [errs, setErrs] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Cancel removes the confirmation: focus goes back to the Delete button instead of falling to the page
+  const delBtn = useRef<HTMLButtonElement | null>(null);
+  const wasConfirming = useRef(false);
+  useEffect(() => {
+    if (!confirmDelete && wasConfirming.current) delBtn.current?.focus();
+    wasConfirming.current = confirmDelete;
+  }, [confirmDelete]);
 
   const savedErrs = sess.data?.review?.uncorrectedErrors;
   useEffect(() => {
@@ -675,7 +686,7 @@ export function SessionSheet({ id }: { id: string }) {
           const words = a ? answerWords(a) : 0;
           return (
             <section key={q.id} className={`answer-block${choiceStatus(p.questions, s.answers, s.choices, q) === 'not_chosen' ? ' not-chosen' : ''}`} aria-labelledby={`h-${q.id}`}>
-              <h2 id={`h-${q.id}`}>Question {q.label ?? q.number} <span className="meta">· {q.marks} mark{q.marks === 1 ? '' : 's'}{isObjective(q) ? ` · ${KIND_NAME[kindOf(q)]}` : `${q.wordLimit ? ` · limit about ${q.wordLimit} words` : ''} · ${words} words written`}</span></h2>
+              <h2 id={`h-${q.id}`}>Question {q.label ?? q.number} <span className="meta">{q.label && q.label !== String(q.number) ? `· said as question ${q.number} ` : ''}· {q.marks} mark{q.marks === 1 ? '' : 's'}{isObjective(q) ? ` · ${KIND_NAME[kindOf(q)]}` : `${q.wordLimit ? ` · limit about ${q.wordLimit} words` : ''} · ${words} words written`}</span></h2>
               {q.choiceGroup && <ChoiceLine q={q} questions={p.questions} s={s} />}
               <p className="question-text">{q.text}</p>
               {isObjective(q) ? (
@@ -701,7 +712,7 @@ export function SessionSheet({ id }: { id: string }) {
           <h2 id="del-h">Delete this session</h2>
           <p>Removes the answers, the log and every audio recording for this session from the server and this browser. This cannot be undone.</p>
           {!confirmDelete ? (
-            <button className="btn danger-btn" onClick={() => setConfirmDelete(true)}>Delete this session and its audio</button>
+            <button ref={delBtn} className="btn danger-btn" onClick={() => setConfirmDelete(true)}>Delete this session and its audio</button>
           ) : (
             <div role="alertdialog" aria-labelledby="del-confirm" className="confirm">
               <p id="del-confirm"><strong>Delete permanently?</strong></p>

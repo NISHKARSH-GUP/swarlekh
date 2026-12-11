@@ -5,6 +5,7 @@
 // not continue the one it already holds (checkContinuation) and the verification code printed at submit.
 import type { Answer, AuditEntry, Paper, SessionState } from './types';
 import { sentenceText } from './document';
+import { sheetName } from './paper';
 
 // ---------- SHA-256 (FIPS 180-4) ----------
 const K = new Uint32Array([
@@ -107,7 +108,7 @@ const entryHash = (prev: string, e: Pick<AuditEntry, 'seq' | 't' | 'kind' | 'qid
 
 type Questions = Paper | string[];
 const idsOf = (q: Questions): string[] => (Array.isArray(q) ? q : q.questions.map((x) => x.id));
-const labelOf = (q: Questions, i: number): string => (Array.isArray(q) ? String(i + 1) : String(q.questions[i].number));
+const labelOf = (q: Questions, i: number): string => (Array.isArray(q) ? `question ${i + 1}` : sheetName(q.questions[i]));
 
 function append(session: SessionState, kind: string, qid: string, digest: string, t: number): AuditEntry {
   const chain = (session.audit ??= []);
@@ -213,7 +214,7 @@ export function verifyAudit(questions: Questions, session: SessionState): AuditR
   const last = lastDigests(chain, ids);
   ids.forEach((id, i) => {
     if (answerDigest(session.answers[id]) !== (last.get(id) ?? EMPTY_DIGEST)) {
-      problems.push(`The answer to question ${labelOf(questions, i)} does not match its last recorded version.`);
+      problems.push(`The answer to ${labelOf(questions, i)} does not match its last recorded version.`);
     }
   });
   // choices between alternatives must match their last recorded version too
@@ -222,8 +223,8 @@ export function verifyAudit(questions: Questions, session: SessionState): AuditR
   const groups = new Set([...recordedChoice.keys(), ...Object.keys(session.choices ?? {})]);
   for (const g of groups) {
     if (choiceDigest(session.choices?.[g]) !== (recordedChoice.get(g) ?? choiceDigest(undefined))) {
-      const nums = Array.isArray(questions) ? [] : questions.questions.filter((q) => q.choiceGroup === g).map((q) => q.number);
-      problems.push(`The choice between ${nums.length ? `questions ${nums.join(' and ')}` : 'alternatives'} does not match its last recorded version.`);
+      const names = Array.isArray(questions) ? [] : questions.questions.filter((q) => q.choiceGroup === g).map(sheetName);
+      problems.push(`The choice between ${names.length ? names.join(' and ') : 'alternatives'} does not match its last recorded version.`);
     }
   }
   if (session.submitted && lastSubmit < 0) problems.push('The session is marked submitted but the record has no submit entry.');

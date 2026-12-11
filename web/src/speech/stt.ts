@@ -21,6 +21,8 @@ export interface SttProvider {
 
 export class KeyNotSetError extends Error {}
 export class NetworkError extends Error {}
+/** Recognition refused this clip itself (400, 413, 415, 422): trying the same audio again cannot help. */
+export class ClipError extends Error {}
 
 export class SarvamStt implements SttProvider {
   name = 'sarvam' as const;
@@ -43,6 +45,7 @@ export class SarvamStt implements SttProvider {
     }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
+      if ([400, 413, 415, 422].includes(res.status)) throw new ClipError(body.message || `STT ${res.status}`);
       throw new NetworkError(body.message || `STT ${res.status}`);
     }
     return res.json();

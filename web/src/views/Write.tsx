@@ -169,6 +169,7 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
   const [demoStarted, setDemoStarted] = useState(false);
   const dictRef = useRef<HTMLInputElement>(null);
   const cmdRef = useRef<HTMLInputElement>(null);
+  useCaptionScrollPadding(Boolean(engine));
 
   if (error) return <main className="page narrow" id="main"><h1>Could not start</h1><p>{error}</p></main>;
   if (!engine || !ctx) return <main className="page narrow" id="main" aria-busy="true"><p className="lede">Loading the paper…</p></main>;
@@ -202,7 +203,7 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
             {!demoStarted ? (
               <button className="btn primary" onClick={() => { setDemoStarted(true); void driver.run(); }}>Play the demo</button>
             ) : driver.view.done ? (
-              <a className="btn" href="/">Back to the main screen</a>
+              <a className="btn" href="/" ref={(el) => { if (el && (!document.activeElement || document.activeElement === document.body)) el.focus(); }}>Back to the main screen</a>
             ) : (
               <button className="btn" onClick={() => driver.stop()}>Stop demo <Key k="Esc" /></button>
             )}
@@ -340,11 +341,11 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
             Help <Key k={KEYS.help.label} />
           </button>
           <div className="speed" role="group" aria-label={`Reading speed, now ${engine.rate} times`}>
-            <button className="btn" onClick={() => void engine.changeRate(-1, 'Slower button')} aria-label="Read slower">
+            <button className="btn" onClick={() => void engine.changeRate(-1, 'Slower button')} aria-label="Read slower, minus key">
               Slower <Key k={KEYS.slower.label} />
             </button>
             <span className="speed-value" aria-hidden="true">{engine.rate}×</span>
-            <button className="btn" onClick={() => void engine.changeRate(1, 'Faster button')} aria-label="Read faster">
+            <button className="btn" onClick={() => void engine.changeRate(1, 'Faster button')} aria-label="Read faster, equals key">
               Faster <Key k={KEYS.faster.label} />
             </button>
           </div>
@@ -365,7 +366,7 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
               </label>
             )}
             {engine.language === 'hi-IN' && <p className="hint">Commands work in Hindi or English. Spell works in English answers only for now.</p>}
-            {engine.language !== 'en-IN' && engine.language !== 'hi-IN' && <p className="hint">Commands are recognised in English. Replace and spell work in English and Hindi answers only for now.</p>}
+            {engine.language !== 'en-IN' && engine.language !== 'hi-IN' && <p className="hint">Commands are recognised in English. Replace works in English and Hindi answers only, and spell in English answers only, for now.</p>}
           </div>
         )}
 
@@ -373,7 +374,7 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
           <summary>Type instead</summary>
           <form onSubmit={(e) => { e.preventDefault(); const v = dictRef.current!.value; if (v.trim()) { void engine.dictateText(v); dictRef.current!.value = ''; } }}>
             <label htmlFor="typed-dictation">Add to answer</label>
-            <input id="typed-dictation" ref={dictRef} autoComplete="off" />
+            <input id="typed-dictation" ref={dictRef} autoComplete="off" disabled={engine.session.submitted} />
           </form>
           <form onSubmit={(e) => { e.preventDefault(); const v = cmdRef.current!.value; if (v.trim()) { void engine.runCommandText(v); cmdRef.current!.value = ''; } }}>
             <label htmlFor="typed-command">Command</label>
@@ -391,6 +392,26 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
   );
 }
 
+/**
+ * The caption bar is sticky at the bottom. Keep the page's scroll padding equal to its height, so a control
+ * reached with Tab is scrolled into view above the bar, not behind it (WCAG 2.4.11, matters at high zoom).
+ */
+function useCaptionScrollPadding(ready: boolean) {
+  useEffect(() => {
+    const bar = document.querySelector<HTMLElement>('.captions');
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const set = () => (root.style.scrollPaddingBottom = `${bar.offsetHeight + 8}px`);
+    const ro = new ResizeObserver(set);
+    ro.observe(bar);
+    set();
+    return () => {
+      ro.disconnect();
+      root.style.scrollPaddingBottom = '';
+    };
+  }, [ready]);
+}
+
 /** Internal choice: "Either this or question 6", where the student stands, and a button to choose this one. */
 function ChoiceBox({ engine }: { engine: Engine }) {
   const qs = engine.paper.questions;
@@ -399,13 +420,19 @@ function ChoiceBox({ engine }: { engine: Engine }) {
   const others = alternativesOf(qs, q).map((o) => o.number);
   const note = choiceNote(qs, engine.session.answers, engine.session.choices, q);
   const chosen = choiceStatus(qs, engine.session.answers, engine.session.choices, q) === 'chosen';
+  const text = useRef<HTMLParagraphElement>(null);
+  // the button disappears once chosen: focus moves to the text that now says so, instead of falling to the page
+  const choose = async () => {
+    await engine.chooseAlternative(i, 'button');
+    text.current?.focus();
+  };
   return (
     <div className="choice-box" data-testid="choice-box">
-      <p>
+      <p ref={text} tabIndex={-1}>
         <strong>Either this or question {others.join(' or ')}.</strong> Only one is marked.{note ? ` ${note}` : ''}
       </p>
-      {!chosen && (
-        <button type="button" className="btn small" onClick={() => void engine.chooseAlternative(i, 'button')}>
+      {!chosen && !engine.session.submitted && (
+        <button type="button" className="btn small" onClick={() => void choose()}>
           Mark this question, not question {others.join(' or ')}
         </button>
       )}

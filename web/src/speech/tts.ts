@@ -74,9 +74,18 @@ export class SilentTts implements TtsProvider {
  * the rest are fetched. Very short sentences are joined to the next so the voice keeps its phrasing.
  */
 export function speechChunks(text: string, max = 240): string[] {
-  const parts = text.match(/[^.?!।]+(?:[.?!।]+["”')\]]*|$)/g)?.map((x) => x.trim()).filter(Boolean) ?? [text];
+  // a sentence ends at . ? ! or । followed by a space or the end: "1.25", "9.8" and "Q.3" are not sentence ends
+  const parts: string[] = [];
+  const end = /[.?!।]+["”')\]]*(?=\s|$)/g;
+  let start = 0;
+  for (let m = end.exec(text); m; m = end.exec(text)) {
+    parts.push(text.slice(start, m.index + m[0].length).trim());
+    start = m.index + m[0].length;
+  }
+  if (start < text.length) parts.push(text.slice(start).trim());
+  if (!parts.some(Boolean)) parts.push(text);
   const out: string[] = [];
-  for (const p of parts) {
+  for (const p of parts.filter(Boolean)) {
     const last = out[out.length - 1];
     if (last !== undefined && (last.length < 40 || p.length < 12) && last.length + p.length + 1 <= max) out[out.length - 1] = `${last} ${p}`;
     else out.push(p.length > 2500 ? p.slice(0, 2500) : p);

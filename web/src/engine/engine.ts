@@ -11,7 +11,7 @@ export { HELP_FULL };
 import {
   appendPiece, removePiece, deleteSentence, replaceText, sentenceText, answerWords, noSuchSentence, newId, History,
 } from '../../../shared/document';
-import { KeyNotSetError, NetworkError, type SttProvider } from '../speech/stt';
+import { ClipError, KeyNotSetError, NetworkError, type SttProvider } from '../speech/stt';
 import { nextRate, type TtsProvider } from '../speech/tts';
 import { play, setRecordingPulse } from '../speech/sounds';
 import type { BrowserLiveStt } from '../speech/browser-stt';
@@ -62,6 +62,8 @@ export interface EngineDeps {
   live?: BrowserLiveStt;
   /** Demo mode: nothing is saved locally or on the server. */
   ephemeral?: boolean;
+  /** Waits for dictation still being written down, in ms (tests shorten them). */
+  waits?: { read: number; edit: number; landing: number };
 }
 
 /**
@@ -119,6 +121,14 @@ export class Engine {
   private lastSpeechEnd = 0;
   private lastSpoken = '';
   private ticker: ReturnType<typeof setInterval> | null = null;
+  /** Each say() takes a number; only the latest one may end the speaking state (two replies in a row). */
+  private sayGen = 0;
+  /** Pieces being transcribed now, so a reconnect never starts a second transcription of the same audio. */
+  private inFlight = new Set<string>();
+  /** Hold to talk: C was pressed while Space was held; the hold resumes when the command is done. */
+  private holdSuspended = false;
+  /** The last change was a choice between questions (choices are not in the undo history). */
+  private lastChoice: { chosen: number; others: number[] } | null = null;
 
   constructor(deps: EngineDeps) {
     this.deps = deps;
@@ -158,6 +168,9 @@ export class Engine {
     if (this.deps.live && !this.deps.live.broken && !this.micError) return 'browser';
     return 'typed';
   }
+  private get waits() {
+    return this.deps.waits ?? { read: READ_WAIT_MS, edit: EDIT_WAIT_MS, landing: LANDING_WAIT_MS };
+  }
   private get useLive() {
     return this.recognition === 'browser';
   }
@@ -192,6 +205,15 @@ export class Engine {
 
   // ---------- speech out ----------
   async say(text: string, kind: Caption['kind'] = 'say') {
+    if (this.holding) {
+      // hold to talk: the student is recording, so anything spoken now would talk over them and be recorded too;
+      // it is shown at once and spoken when Space is released (afterListening)
+      this.captions = [...this.captions.slice(-5), { id: ++this.captionId, text, kind }];
+      if (!this.deferred.includes(text)) this.deferred.push(text);
+      this.emit();
+      return;
+    }
+    const my = ++this.sayGen;
     this.captions = [...this.captions.slice(-5), { id: ++this.captionId, text, kind }];
     this.lastSpoken = text;
     const released = this.commandReleasedAt;
@@ -204,16 +226,33 @@ export class Engine {
     this.speaking = true;
     this.log('speak-start');
     this.emit();
-    await this.deps.capture?.pauseVad(); // never hear ourselves
+    // never hear ourselves: the voice detector is paused, and so is the browser's own recognition (no key)
+    const pausedLive = this.useLive && this.listening && !this.inCommand;
+    if (pausedLive) this.deps.live!.stop();
+    await this.deps.capture?.pauseVad();
     try {
       await this.deps.tts.speak(text, this.speechLang(text), this.rate, onStart);
     } finally {
-      this.speaking = false;
-      this.lastSpeechEnd = performance.now();
-      this.log('speak-end');
-      if (this.listening && !this.inCommand) await this.deps.capture?.resumeVad();
-      this.emit();
+      // a newer reply has started (it stopped this one): it owns the speaking state and resumes listening itself
+      if (my === this.sayGen) {
+        this.speaking = false;
+        this.lastSpeechEnd = performance.now();
+        this.log('speak-end');
+        if (this.listening && !this.inCommand && !this.holding) {
+          await this.deps.capture?.resumeVad();
+          if (pausedLive && this.useLive) this.startLive();
+        }
+        this.emit();
+      }
     }
+  }
+  /** Browser recognition (no key): start or restart it for dictation. */
+  private startLive() {
+    this.deps.live!.onBroken = () => void this.liveBroken();
+    this.deps.live!.start(this.language, (text) => {
+      play('piece');
+      void this.dictateText(text);
+    });
   }
   private speechLang(text: string): LanguageCode {
     // read Devanagari etc. with the answer language voice; fixed English prompts in English
@@ -286,6 +325,11 @@ export class Engine {
   private tick() {
     const left = this.timeLeftMs;
     if (left === null) return;
+    if (left === 0 && !this.session.submitted && !this.inCommand && !this.session.announced!.includes('end')) {
+      this.session.announced!.push('end');
+      void this.timeUp();
+      return;
+    }
     const total = (this.paper.durationMin + this.paper.extraTimeMin) * 60000;
     const marks: [string, number, string][] = [
       ['half', total / 2, 'Half the time is left.'],
@@ -294,7 +338,7 @@ export class Engine {
       ['1', 60000, '1 minute left.'],
     ];
     // Speaking pauses recognition, so while listening an announcement waits for a gap in the student's speech.
-    const busy = this.speaking || this.inCommand || (this.listening && this.deps.capture?.userSpeaking?.());
+    const busy = this.speaking || this.inCommand || this.holding || (this.listening && this.deps.capture?.userSpeaking?.());
     for (const [id, at, text] of marks) {
       if (left <= at && left > at - 60000 && total > at && !this.session.announced!.includes(id) && !busy) {
         this.session.announced!.push(id);
@@ -304,6 +348,19 @@ export class Engine {
       }
     }
     this.emit();
+  }
+
+  /**
+   * Time is up: told at once, even mid-dictation (listening stops first, so nothing is lost). Writing is not
+   * locked, because the supervisor decides when papers are collected; the moment goes in the log, so the sheet
+   * can show what changed after it.
+   */
+  private async timeUp() {
+    this.log('time-up');
+    this.commit();
+    if (this.holding) await this.holdUp();
+    else if (this.listening) await this.stopListening();
+    await this.say('Time is up. Your answers are saved. To hand in your paper, hold C and say submit.');
   }
 
   introText(first: boolean) {
@@ -335,7 +392,8 @@ export class Engine {
   }
 
   async startListening() {
-    if (this.listening || this.session.submitted) return;
+    if (this.listening) return;
+    if (this.session.submitted) return void this.submittedReply('Start listening');
     if (!this.started) this.started = true, this.startTicker(), (this.session.startedAt ??= this.now());
     this.stopSpeech();
     if (this.useLive) {
@@ -344,11 +402,7 @@ export class Engine {
       this.log('listen-start');
       play('on');
       this.emit();
-      this.deps.live!.onBroken = () => void this.liveBroken();
-      this.deps.live!.start(this.language, (text) => {
-        play('piece');
-        void this.dictateText(text);
-      });
+      this.startLive();
       void this.deps.capture?.startDictation().catch(() => undefined);
       return;
     }
@@ -372,7 +426,14 @@ export class Engine {
     } catch {
       this.listening = false;
       this.emit();
+      await this.cannotListen();
     }
+  }
+  /** Recording could not start for a reason other than microphone permission (which capture reports itself). */
+  private async cannotListen() {
+    if (this.micError) return;
+    play('error');
+    await this.say('Listening could not start. Try again, or type your answer in the text box.', 'error');
   }
 
   async stopListening() {
@@ -385,12 +446,43 @@ export class Engine {
       await this.deps.capture?.stopDictation().catch(() => undefined);
     } else await this.deps.capture?.stopDictation(); // submits the piece in progress
     play('off');
-    await this.chain; // wait for every piece to be transcribed and appended
-    await this.afterListening();
+    // wait for the pieces to be transcribed and appended, but not forever: during an outage they keep retrying
+    const landed = await this.settled(this.waits.landing);
+    await this.afterListening(landed);
+  }
+
+  /** True once every captured piece has been appended; false if that takes longer than `ms`. */
+  private settled(ms: number): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<boolean>((r) => (timer = setTimeout(() => r(false), ms)));
+    return Promise.race([this.chain.then(() => true), late]).finally(() => clearTimeout(timer));
+  }
+
+  /**
+   * Commands act on the answer as dictated so far, so they wait for pieces still being written down
+   * (X pressed straight after speaking must scratch that speech, not the sentence before it). A command that
+   * only reads or moves waits briefly; one that changes the answer waits longer, and if the pieces are still
+   * not in (an outage), it changes nothing and says why, instead of acting on the wrong text or going silent.
+   */
+  private async ready(intent: Intent, heard: string): Promise<boolean> {
+    const changes = WAITS_FOR_DICTATION.has(intent.type);
+    if (!changes && !READS_DICTATION.has(intent.type)) return true; // stop, speed, help, time: at once
+    if (await this.settled(this.waits.read)) return true;
+    if (!changes) return true;
+    await this.say('Still writing down your last words.');
+    if (await this.settled(this.waits.edit)) return true;
+    await this.feedback(
+      heard,
+      intent.type === 'confirm'
+        ? 'Some of your words are still being written down, so the paper is not submitted yet. Your audio is saved. Say submit again in a moment.'
+        : 'Your last words are still being written down, so nothing was changed. Your audio is saved. Try again in a moment.',
+      false,
+    );
+    return false;
   }
 
   /** Say what this listening run added (or the objective answer taken), then any problems held back. */
-  private async afterListening() {
+  private async afterListening(landed = true) {
     this.insertAt = undefined;
     const added = this.addedThisRun
       .map((id) => this.answer.sentences.find((s) => s.id === id))
@@ -403,6 +495,7 @@ export class Engine {
       await this.say(r);
     } else if (isObjective(this.question)) await this.say('Stopped. Nothing was recorded.');
     else await this.say(added.length ? `Stopped. You added: ${added.join(' ')}` : 'Stopped. Nothing was added.');
+    if (!landed) this.deferred.unshift('Some of your words are still being written down. Your audio is saved, and they will be added when they arrive.');
     if (this.deferred.length) {
       const d = this.deferred.join(' ');
       this.deferred = [];
@@ -418,6 +511,7 @@ export class Engine {
   async chooseAlternative(index: number, heard = 'choose') {
     const qs = this.paper.questions;
     const q = qs[index];
+    if (this.session.submitted) return this.submittedReply(heard);
     if (!q) return this.feedback(heard, `There is no question ${index + 1}. The paper has ${qs.length} questions.`, false);
     if (!q.choiceGroup) return this.feedback(heard, `Question ${q.number} is not a choice between questions, so there is nothing to choose. Nothing was changed.`, false);
     const others = alternativesOf(qs, q);
@@ -426,6 +520,7 @@ export class Engine {
     this.session.choices = { ...this.session.choices, [q.choiceGroup]: q.id };
     this.log('choose', String(q.number));
     recordChoice(this.session, q.choiceGroup, q.id, this.now());
+    this.lastChoice = { chosen: q.number, others: others.map((o) => o.number) };
     const keptOthers = others.filter((o) => isAnswered(o, this.session.answers[o.id])).map((o) => o.number);
     let say = `Question ${q.number} will be marked, not question ${otherNums}.`;
     if (keptOthers.length) say += ` Your answer to question ${keptOthers.join(' and ')} is kept, but will not be marked.`;
@@ -453,7 +548,8 @@ export class Engine {
    * pre-roll as commands, so nothing in the room is picked up between answers and the first word is kept.
    */
   async holdDown() {
-    if (this.holding || this.inCommand || this.session.submitted) return;
+    if (this.holding || this.inCommand) return;
+    if (this.session.submitted) return void this.submittedReply('Hold to talk');
     if (!this.started) return this.begin();
     if (!this.deps.capture || !this.deps.stt) return this.startListening(); // explains why it cannot listen
     const preRollMs = this.speaking ? 0 : performance.now() - this.lastSpeechEnd;
@@ -473,6 +569,7 @@ export class Engine {
       this.holding = false;
       this.listening = false;
       this.emit();
+      await this.cannotListen();
       return;
     }
     this.scheduleSplit();
@@ -495,7 +592,10 @@ export class Engine {
 
   /** Space up: the clip becomes a piece (saved, then transcribed), and Swarlekh says what was added. */
   async holdUp() {
-    if (!this.holding) return;
+    if (!this.holding) {
+      this.holdSuspended = false; // Space let go during a command: do not resume recording after it
+      return;
+    }
     this.holding = false;
     this.settling = true;
     if (this.holdSplit) clearTimeout(this.holdSplit);
@@ -507,12 +607,13 @@ export class Engine {
     play('off');
     this.emit();
     if (clip) this.onPiece(clip, ms);
+    let landed = true;
     try {
-      await this.chain;
+      landed = await this.settled(this.waits.landing);
     } finally {
       this.settling = false;
     }
-    await this.afterListening();
+    await this.afterListening(landed);
   }
 
   /** Called by capture for each piece cut at a pause. Audio is saved before transcription. */
@@ -540,9 +641,11 @@ export class Engine {
       : putAudio({ pieceId: piece.id, sessionId: this.session.id, blob: wav, uploaded: false }).then(() =>
           Promise.race([this.deps.sync.uploadAudio(this.session.id, piece.id, wav), new Promise((r) => setTimeout(r, 2000))]),
         );
+    this.inFlight.add(piece.id);
     const job = saved.then(() => this.transcribeWithRetry(piece, wav));
     this.chain = this.chain.then(async () => {
       const text = await job;
+      this.inFlight.delete(piece.id);
       if (text !== null) this.appendTranscript(piece, text);
       this.session.metrics!.feedbackMs.push({ kind: 'piece', ms: Math.round(performance.now() - endedAt) });
       this.pending = this.pending.filter((p) => p.id !== piece.id);
@@ -553,6 +656,7 @@ export class Engine {
 
   /** Typed dictation (fallback) and the scripted demo use this path. */
   dictateText(text: string) {
+    if (this.session.submitted) return this.submittedReply('typed answer');
     const piece: Piece = { id: newId('p'), questionId: this.question.id, createdAt: this.now(), durationMs: 0, status: 'done' };
     this.session.pieces[piece.id] = piece;
     this.chain = this.chain.then(() => {
@@ -614,6 +718,7 @@ export class Engine {
           return refuse(`You said option ${optionLetter(r.said)}, but "${opts[r.matches]}" is option ${optionLetter(r.matches)}. Nothing was recorded. Say just one option.`);
         }
         if (r.reason === 'several') return refuse(`I heard more than one option: "${said}". Nothing was recorded. Say just one option.`);
+        if (r.reason === 'negated') return refuse(`I heard "${said}", which says what the answer is not. Nothing was recorded. Say just the option you choose.`);
         return refuse(`I heard "${said}". Nothing was recorded. Say the option, for example option ${optionLetter(0)}.`);
       }
       case 'fill_blank': {
@@ -652,18 +757,27 @@ export class Engine {
           this.notify(`${keyProblem((e as Error).message)} Your audio is saved.`);
           return null;
         }
-        // network: keep the audio, retry with backoff; never drop the piece
         piece.status = 'failed';
+        // recognition refused this clip (or kept failing for a reason other than the network): retrying the
+        // same audio cannot help, so stop, keep the audio for the supervisor, and say so
+        if ((e instanceof ClipError && attempt >= 1) || (!(e instanceof NetworkError) && !(e instanceof ClipError) && attempt > 6)) {
+          piece.gaveUp = true;
+          this.notify('One part of your answer could not be written down. Its audio is saved for the supervisor. Please say it again.');
+          return null;
+        }
+        // network: keep the audio, retry with backoff; never drop the piece
         this.emit();
-        if (attempt === 1) this.notify('Connection lost. Your audio is saved and will be written when the connection returns.');
+        if (attempt === 1 && !(e instanceof ClipError)) this.notify('Connection lost. Your audio is saved and will be written when the connection returns.');
         await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** attempt, 10000)));
         piece.status = 'transcribing';
-        if (!(e instanceof NetworkError) && attempt > 6) return null;
       }
     }
   }
 
   private appendTranscript(piece: Piece, raw: string) {
+    if (this.session.pieceOrder!.includes(piece.id)) return; // already appended (a second transcription of the same audio)
+    this.pendingReplace = null; // new words: a replace still waiting for its sentence number no longer applies
+    this.lastChoice = null;
     const pq = this.paper.questions.find((q) => q.id === piece.questionId);
     if (pq && isObjective(pq)) return this.takeObjective(piece, pq, raw);
     const text = cleanText(raw);
@@ -686,28 +800,34 @@ export class Engine {
 
   /** Restore pieces whose audio was saved but whose text never arrived (refresh, crash, offline). */
   async recoverPending() {
-    const stuck = Object.values(this.session.pieces).filter((p) => p.status !== 'done' && !p.text);
+    const stuck = Object.values(this.session.pieces).filter((p) => p.status !== 'done' && !p.text && !p.gaveUp && !this.inFlight.has(p.id));
     for (const p of stuck) {
+      if (this.inFlight.has(p.id)) continue; // picked up while an earlier one was loading
       const row = await getAudio(p.id);
       if (!row || !this.deps.stt) continue;
+      this.inFlight.add(p.id);
       this.pending = [...this.pending, p];
       const job = this.transcribeWithRetry(p, row.blob);
       this.chain = this.chain.then(async () => {
         const text = await job;
+        this.inFlight.delete(p.id);
         if (text !== null) this.appendTranscript(p, text);
         this.pending = this.pending.filter((x) => x.id !== p.id);
         this.commit();
       });
     }
     await this.deps.sync.retryAudio(this.session.id);
-    await this.chain;
+    await this.settled(this.waits.landing);
   }
 
   // ---------- commands ----------
   async commandDown() {
     if (this.inCommand) return;
+    const fromHold = this.holding;
+    if (fromHold) await this.suspendHold();
     // pre-roll only covers time since Swarlekh last spoke, so its own voice is never sent as part of a command
-    const preRollMs = this.speaking ? 0 : performance.now() - this.lastSpeechEnd;
+    // (nor the student's dictation, when C is pressed in the middle of a hold)
+    const preRollMs = this.speaking || fromHold ? 0 : performance.now() - this.lastSpeechEnd;
     this.deps.tts.stop();
     this.speaking = false;
     this.inCommand = true;
@@ -726,17 +846,49 @@ export class Engine {
     } catch {
       this.inCommand = false;
       this.emit();
+      if (!this.micError) {
+        play('error');
+        await this.say('The command could not be recorded. Try again.', 'error');
+      }
     }
+  }
+
+  /**
+   * Hold to talk, C pressed while Space is still held: the words so far become a piece (one shared recorder
+   * cannot take a command and dictation at once, and they must not be lost), then the command runs. If Space
+   * is still held when the command is done, recording carries on.
+   */
+  private async suspendHold() {
+    this.holding = false;
+    this.holdSuspended = true;
+    if (this.holdSplit) clearTimeout(this.holdSplit);
+    this.holdSplit = null;
+    const clip = await this.deps.capture?.stopCommand().catch(() => null);
+    const ms = performance.now() - this.holdStartedAt;
+    this.listening = false;
+    this.log('listen-stop', 'hold, for a command');
+    if (clip) this.onPiece(clip, ms);
   }
 
   async commandUp() {
     if (!this.inCommand) return;
+    try {
+      await this.finishCommand();
+    } finally {
+      if (this.holdSuspended) {
+        this.holdSuspended = false; // Space is still held: carry on recording
+        if (!this.session.submitted) await this.holdDown();
+      }
+    }
+  }
+
+  private async finishCommand() {
     this.commandReleasedAt = performance.now();
     if (this.useLive) {
       const text = await this.deps.live!.stopCommand();
       this.inCommand = false;
       await this.runCommandText(text);
-      if (this.listening && this.useLive) this.deps.live!.start(this.language, (t) => { play('piece'); void this.dictateText(t); });
+      if (this.listening && this.useLive) this.startLive();
       return;
     }
     const clip = this.deps.capture ? await this.deps.capture.stopCommand() : null;
@@ -776,10 +928,12 @@ export class Engine {
 
   /** Execute a command from recognised or typed text. */
   async runCommandText(text: string) {
-    await this.chain; // edits apply after pending dictation lands
     const heard = text.trim();
+    const m = matchCommand(heard);
 
-    if (this.pendingReplace) {
+    // "Which sentence?" after a replace: only a reply that is not itself a command answers it ("sentence 2",
+    // "the second one"). Any command ("go to question 2") runs as itself, and the waiting replace is dropped.
+    if (this.pendingReplace && !m.ok) {
       const tokens = normalise(heard);
       if (tokens.some((t) => t === 'cancel' || t === 'no' || t === 'नहीं' || t === 'रद्द')) {
         this.pendingReplace = null;
@@ -787,13 +941,15 @@ export class Engine {
       }
       const n = tokens.map((_, i) => readNumber(tokens, i)).find(Boolean);
       if (n) {
-        const { from, to } = this.pendingReplace;
+        if (this.session.submitted) return this.submittedReply(heard);
+        if (!(await this.ready({ type: 'replace', from: '', to: '' }, heard))) return;
+        const pending = this.pendingReplace;
         this.pendingReplace = null;
-        return this.edit(heard, 'replace', () => withReadBack(replaceText(this.answer, from, to, n.value)));
+        if (!pending) return; // dropped while waiting (new dictation landed)
+        return this.edit(heard, 'replace', () => withReadBack(replaceText(this.answer, pending.from, pending.to, n.value)));
       }
     }
 
-    const m = matchCommand(heard);
     if (!m.ok) {
       this.log('command-unmatched', heard);
       this.commit();
@@ -821,6 +977,7 @@ export class Engine {
       this.session.answers = { ...this.session.answers, [this.question.id]: r.answer };
       this.history.push(label, before, { qid: this.question.id, answer: r.answer });
       this.log('edit', label);
+      this.lastChoice = null;
     }
     return this.feedback(heard, r.say, r.changed);
   }
@@ -841,11 +998,16 @@ export class Engine {
   }
 
   async execute(intent: Intent, heard: string = intent.type) {
+    if (this.session.submitted && CHANGES_ANSWERS.has(intent.type)) return this.submittedReply(heard, intent.type === 'submit' || intent.type === 'confirm');
+    if (!(await this.ready(intent, heard))) return;
+    // read after the wait: pieces that just landed are part of the answer
     const a = this.answer;
     const S = a.sentences;
     const read = (n: number) => (n >= 1 && n <= S.length ? `Sentence ${n}. ${sentenceText(S[n - 1])}` : noSuchSentence(a, n));
 
     if (this.pendingSubmit && intent.type !== 'confirm' && intent.type !== 'cancel') this.pendingSubmit = false;
+    // a replace waiting for "which sentence" is answered only by the very next reply (runCommandText)
+    if (intent.type !== 'cancel') this.pendingReplace = null;
 
     if (isObjective(this.question)) {
       const r = this.objectiveCommand(intent, heard);
@@ -878,6 +1040,16 @@ export class Engine {
         return this.edit(heard, 'replace', () => withReadBack(r));
       }
       case 'undo': {
+        if (this.lastChoice) {
+          // choices are not in the undo history; undoing the dictation before it would be a surprise
+          const { chosen, others } = this.lastChoice;
+          this.lastChoice = null;
+          return this.feedback(
+            heard,
+            `Your last change was choosing question ${chosen} to be marked. Undo does not change a choice, so nothing was undone. To change it, say mark question ${others[0]}. To undo the change before it, say undo again.`,
+            false,
+          );
+        }
         const e = this.history.undo();
         if (!e) return this.feedback(heard, 'Nothing to undo.', false);
         this.session.answers = { ...this.session.answers, [e.before.qid]: e.before.answer };
@@ -972,6 +1144,8 @@ export class Engine {
           false,
         );
       }
+      case 'goto_blank':
+        return this.feedback(heard, 'This is a written question. There are no blanks.', false);
       case 'choose_question':
         return this.chooseAlternative(intent.n === undefined ? this.session.currentQuestion : intent.n - 1, heard);
       case 'confirm':
@@ -1055,6 +1229,7 @@ export class Engine {
 
   /** Choose an answer directly (the on-screen buttons for true or false and multiple choice). */
   async choose(value: string) {
+    if (this.session.submitted) return this.submittedReply(`answer ${value}`);
     const piece: Piece = { id: newId('p'), questionId: this.question.id, createdAt: this.now(), durationMs: 0, status: 'done' };
     this.session.pieces[piece.id] = piece;
     const q = this.question;
@@ -1064,6 +1239,11 @@ export class Engine {
       this.commit();
     });
     return this.chain.then(() => this.afterObjective());
+  }
+
+  /** After submitting, nothing changes the answers: say so, change nothing. */
+  private submittedReply(heard: string, already = false) {
+    return this.feedback(heard, already ? 'Your paper is already submitted.' : 'Your paper is submitted, so nothing can be changed now.', false);
   }
 
   async undoLast() {
@@ -1076,6 +1256,24 @@ export class Engine {
     return this.lastSpoken;
   }
 }
+
+/** Waits for dictation still being written down (ms): before any command; before a change; when listening stops. */
+const READ_WAIT_MS = 3000;
+const EDIT_WAIT_MS = 12000;
+const LANDING_WAIT_MS = 15000;
+/** Commands that act on the dictated text, so they must not run before the pieces before them have landed. */
+const WAITS_FOR_DICTATION = new Set<Intent['type']>([
+  'scratch', 'delete_sentence', 'delete_last', 'replace', 'undo', 'redo', 'add_after', 'confirm',
+]);
+/** Commands that read the answer: they wait briefly, so words just spoken are included. */
+const READS_DICTATION = new Set<Intent['type']>([
+  'read_sentence', 'read_last', 'read_from', 'read_answer', 'read_back', 'spell', 'word_count', 'unanswered', 'submit', 'choose_question',
+]);
+/** Commands refused once the paper is submitted. */
+const CHANGES_ANSWERS = new Set<Intent['type']>([
+  'scratch', 'delete_sentence', 'delete_last', 'replace', 'undo', 'redo', 'add_after', 'new_paragraph', 'new_point',
+  'goto_blank', 'choose_question', 'submit', 'confirm',
+]);
 
 /** After a replace, read the changed sentence so a misheard new word is caught at once. */
 function withReadBack(r: ReturnType<typeof replaceText>) {
@@ -1116,6 +1314,8 @@ export function keyProblem(code: string): string {
       return 'Sarvam rejected the key saved in this browser. Check it on the Speech key page.';
     case 'own_key_empty':
       return 'The Sarvam account for your key has no credits left.';
+    case 'server_key_rejected':
+      return 'Sarvam rejected the speech key on this server, so speech cannot be written down. Type your answer instead, and tell the supervisor.';
     case 'creator_exhausted':
       return 'The free speech credits for this demo are used up. Add your own Sarvam key on the Speech key page, or type instead.';
     default:

@@ -58,35 +58,43 @@ export const unansweredUnits = (questions: Question[], answers: Answers): string
     .filter((u) => !u.some((q) => isAnswered(q, answers[q.id])))
     .map((u) => u.map((q) => q.number).join(' or '));
 
-/** Things to settle before submitting: both alternatives answered with no choice, or a chosen one left empty. */
+/** "question 2 and question 3", "question 2, question 3 and question 4". */
+export function questionList(nums: (number | string)[], last = 'and'): string {
+  const qs = nums.map((n) => `question ${n}`);
+  return qs.length < 2 ? qs.join('') : `${qs.slice(0, -1).join(', ')} ${last} ${qs[qs.length - 1]}`;
+}
+
+/** Things to settle before submitting: several alternatives answered with no choice, or a chosen one left empty. */
 export function choiceProblems(questions: Question[], answers: Answers, choices: Choices): string[] {
   const out: string[] = [];
   for (const u of units(questions)) {
     if (u.length < 2) continue;
-    const nums = u.map((q) => q.number);
     const answered = u.filter((q) => isAnswered(q, answers[q.id]));
+    const done = answered.map((q) => q.number);
     const chosen = u.find((q) => choices?.[q.choiceGroup!] === q.id);
     if (chosen && !isAnswered(chosen, answers[chosen.id]) && answered.length)
-      out.push(`You chose question ${chosen.number} to be marked, but it has no answer. Question ${answered.map((q) => q.number).join(' and ')} has one.`);
+      out.push(`You chose question ${chosen.number} to be marked, but it has no answer. ${questionList(done).replace(/^q/, 'Q')} ${done.length > 1 ? 'have' : 'has'} one.`);
     else if (!chosen && answered.length > 1)
-      out.push(`You answered both question ${nums.join(' and question ')}, and only one will be marked. To choose, hold C and say mark question ${nums[0]} or mark question ${nums[1]}. If you do not choose, the examiner decides.`);
+      out.push(`You answered ${done.length === 2 ? 'both ' : ''}${questionList(done)}, and only one will be marked. To choose, hold C and say mark question ${done[0]} or mark question ${done[1]}. If you do not choose, the examiner decides.`);
   }
   return out;
 }
 
 /** A sentence for the student about where this question stands in its choice; empty when there is nothing to say. */
 export function choiceNote(questions: Question[], answers: Answers, choices: Choices, q: Question): string {
-  const others = alternativesOf(questions, q).map((o) => o.number);
-  const other = `question ${others.join(' or ')}`;
+  const alts = alternativesOf(questions, q);
+  const pair = alts.length === 1;
+  const answeredOthers = alts.filter((o) => isAnswered(o, answers[o.id])).map((o) => o.number);
+  const chosen = alts.find((o) => choices?.[q.choiceGroup!] === o.id);
   switch (choiceStatus(questions, answers, choices, q)) {
     case 'chosen':
       return 'You chose this question to be marked.';
     case 'not_chosen':
-      return `You chose ${other} to be marked, not this one.`;
+      return `You chose question ${chosen?.number ?? alts[0].number} to be marked, not this one.`;
     case 'other_answered':
-      return `You have already answered ${other}, the other choice. Only one of them will be marked.`;
+      return `You have already answered ${questionList(answeredOthers)}, ${pair ? 'the other choice' : answeredOthers.length > 1 ? 'other choices' : 'another choice'}. Only one of them will be marked.`;
     case 'undecided':
-      return `You have answered both this and ${other}. Only one will be marked. To choose, hold C and say mark question ${q.number}, or mark question ${others[0]}.`;
+      return `You have answered ${pair ? 'both ' : ''}this and ${questionList(answeredOthers)}. Only one will be marked. To choose, hold C and say mark question ${q.number}, or mark question ${answeredOthers[0]}.`;
     default:
       return '';
   }

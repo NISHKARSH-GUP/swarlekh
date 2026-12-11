@@ -18,6 +18,18 @@ describe('forSpeech', () => {
     ['x ≥ 2, y ≠ 3, 3 × 4 ± 1', 'x is greater than or equal to 2, y is not equal to 3, 3 times 4 plus or minus 1'],
     ['the value of π and Δx', 'the value of pi and delta x'],
     ['a □ b', 'a missing symbol b'],
+    // a dash is read by what it means: minus in a calculation, a range, or a pause in prose
+    ['Show that 3 – 1 = 2', 'Show that 3 minus 1 = 2'],
+    ['Evaluate 5 – 3 × 2.', 'Evaluate 5 minus 3 times 2.'],
+    ['Answer in 20 – 25 words.', 'Answer in 20 to 25 words.'],
+    ['Between 1990 – 2000 the population grew.', 'Between 1990 and 2000 the population grew.'],
+    ['Q1 – Q10 carry 1 mark each.', 'Q1 to Q10 carry 1 mark each.'],
+    ['Q.3 – 2 marks', 'Q.3, 2 marks'],
+    ['Section B – 10 marks', 'Section B, 10 marks'],
+    ['Read the passage – it is short.', 'Read the passage, it is short.'],
+    ['The answer – in brief – is yes.', 'The answer, in brief, is yes.'],
+    ['temperature drops to −5 °C', 'temperature drops to minus 5 degrees Celsius'],
+    ['lim x → ∞ and x → 0', 'lim x tends to infinity and x tends to 0'],
   ])('%s', (input, spoken) => expect(forSpeech(input)).toBe(spoken));
 
   it('leaves ordinary words and slashes alone', () => {

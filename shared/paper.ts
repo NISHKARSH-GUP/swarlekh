@@ -11,6 +11,9 @@ interface Group {
   at: { line: number; start: number; end: number };
 }
 
+/** Marks at the end of a line: "(2 marks)", "[2]", "(3 अंक)". */
+const MARKS_TAIL = /[([]\s*\d+\s*(?:marks?|अंक)\s*(?:[,;]\s*\d+\s*words?)?\s*[)\]]\s*$|\[\s*\d+\s*\]\s*$/i;
+
 /** Option lines belong to the question above them; a line "OR" joins the questions on either side into a choice. */
 function groupLines(block: string): Group[] {
   const groups: Group[] = [];
@@ -21,11 +24,12 @@ function groupLines(block: string): Group[] {
     offset += raw.length + 1;
     const l = raw.trim();
     if (!l) return;
-    if (/^\(?\s*or\s*\)?$/i.test(l)) {
+    if (/^[(\-–—\s]*(?:or|अथवा|या)[)\-–—\s]*$/i.test(l)) {
       or = groups.length > 0;
       return;
     }
-    const opt = optionLine(l);
+    // "(a) Define velocity. (2 marks)": a part with its own marks is a question to answer, not an option
+    const opt = MARKS_TAIL.test(l) ? null : optionLine(l);
     const last = groups[groups.length - 1];
     if (opt && last && opt[0] === last.options.length && !or) last.options.push(opt[1]);
     else {
@@ -43,7 +47,7 @@ function groupLines(block: string): Group[] {
  */
 export function questionCarets(block: string): { line: number; caret: number }[] {
   return groupLines(block).map(({ line, at }) => {
-    const tail = line.match(/\s*(?:[([]\s*\d+\s*(?:marks?)?\s*(?:[,;]\s*\d+\s*words?)?\s*[)\]]|(?:\|\s*\d*\s*)+)\s*$/i);
+    const tail = line.match(/\s*(?:[([]\s*\d+\s*(?:marks?|अंक|words?)?\s*(?:[,;]\s*\d+\s*words?)?\s*[)\]]|(?:\|\s*\d*\s*)+)\s*[.]?\s*$/i);
     return { line: at.line, caret: at.end - (tail ? tail[0].length : 0) };
   });
 }
@@ -70,6 +74,14 @@ export function parseQuestions(block: string): Question[] {
 }
 
 /** "1(iii)" → "1, part 3"; "15(c)(ii)" → "15, part c 2" — how a printed label is spoken. */
+/**
+ * A question as the examiner should find it on the sheet: by its printed label, plus the number the student
+ * hears and uses ("go to question 3") when the two differ, e.g. "question 2 (said as question 3)".
+ */
+export function sheetName(q: Pick<Question, 'number' | 'label'>): string {
+  return q.label && q.label !== String(q.number) ? `question ${q.label} (said as question ${q.number})` : `question ${q.number}`;
+}
+
 export function spokenLabel(label: string): string {
   const roman: Record<string, number> = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15, xvi: 16, xvii: 17, xviii: 18, xix: 19, xx: 20 };
   const m = label.match(/^(\d+)((?:\([a-z]+\))*)$/i);
@@ -92,8 +104,13 @@ function parseLine(line: string, i: number): Question {
     if (/^\d+$/.test(pipe[1] ?? '')) marks = Number(pipe[1]);
     if (/^\d+$/.test(pipe[2] ?? '')) wordLimit = Number(pipe[2]);
   } else {
-    const m = text.match(/[([]\s*(\d+)\s*(?:marks?)?\s*(?:[,;]\s*(\d+)\s*words?)?\s*[)\]]\s*$/i);
-    if (m) {
+    // "(120 words)" alone: a word limit, no marks
+    const w = text.match(/[([]\s*(\d+)\s*words?\s*[)\]]\s*[.]?\s*$/i);
+    const m = w ? null : text.match(/[([]\s*(\d+)\s*(?:marks?|अंक)?\s*(?:[,;]\s*(\d+)\s*words?)?\s*[)\]]\s*[.]?\s*$/i);
+    if (w) {
+      wordLimit = Number(w[1]);
+      text = text.slice(0, w.index).trim();
+    } else if (m) {
       marks = Number(m[1]);
       if (m[2]) wordLimit = Number(m[2]);
       text = text.slice(0, m.index).trim();

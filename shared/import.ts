@@ -2,6 +2,13 @@
 // Fixed rules, no language model. Tuned on CBSE and ICSE English-medium layouts (DECISIONS #46). The result is
 // always shown to the supervisor for review before it is saved; nothing here is trusted blindly.
 
+/**
+ * A stem that offers a choice between its parts: "any one of the following", "answer either (a) or (b)",
+ * "attempt either part". A bare "either" is not enough: "classify each as either an acid or a base" asks for
+ * every part.
+ */
+const CHOICE_STEM = /\bany one\b|\b(?:answer|attempt|do|write|solve)\s+(?:either|any one)\b|\beither\s+(?:of\s+(?:the|these|them)\b|part\b|\(?(?:[a-e]|[ivx]{1,4}|\d{1,2})\)?\s+or\s+\(?(?:[a-e]|[ivx]{1,4}|\d{1,2})\)?(?:\s|[.,:]|$))/i;
+
 export interface ImportResult {
   /** Questions in the paste format (shared/paper.ts parseQuestions reads it). Empty when nothing usable was found. */
   text: string;
@@ -542,7 +549,7 @@ export function importPaper(pages: string[][]): ImportResult {
     const stemHasMarks = m.stem.some((l) => takeMarks(l, !icse)[0] !== undefined);
     const noOptions = m.units.every((u) => !u.options.length) && !m.stemOptions.length;
     const noOr = m.units.every((u) => !u.orBefore);
-    const itemList = stemHasMarks && own.every((x) => x === undefined) && m.units.every((u) => !u.subs.length) && !/\b(?:any one|either)\b/i.test(m.stem.join(' ')) && m.units.every((u) => joinLines([...u.head, ...u.subs.flatMap((x) => x.lines)]).length < 100);
+    const itemList = stemHasMarks && own.every((x) => x === undefined) && m.units.every((u) => !u.subs.length) && !CHOICE_STEM.test(m.stem.join(' ')) && m.units.every((u) => joinLines([...u.head, ...u.subs.flatMap((x) => x.lines)]).length < 100);
     const marksAtEnd = m.units.length >= 2 && own.slice(0, -1).every((x) => x === undefined) && own[own.length - 1] !== undefined && !stemHasMarks;
     if (m.units.length && noOptions && noOr && (itemList || marksAtEnd)) {
       m.stem.push(...m.units.map((u) => `(${u.label}) ${[...u.head, ...u.subs.map((x) => `${x.labels.map((y) => `(${y})`).join(' ')} ${x.lines.join(' ')}`)].join(' ')}`));
@@ -573,7 +580,7 @@ export function importPaper(pages: string[][]): ImportResult {
       .replace(/choose the correct answers? to the questions from the given options\.?/i, '')
       .replace(/\s+/g, ' ')
       .trim();
-    const anyOne = /\b(?:any one|either)\b/i.test(stemText);
+    const anyOne = CHOICE_STEM.test(stemText);
 
     if (!m.units.length) {
       out.push(line(String(m.n), stemText, stemMarks, m.stemOptions));

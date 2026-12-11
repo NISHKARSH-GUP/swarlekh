@@ -13,4 +13,11 @@ describe('speechChunks', () => {
     expect(speechChunks('यह क्रिया पत्तियों में होती है। पौधे जड़ों से पानी लेते हैं।')).toEqual(['यह क्रिया पत्तियों में होती है। पौधे जड़ों से पानी लेते हैं।']);
     expect(speechChunks('no end mark here')).toEqual(['no end mark here']);
   });
+  it('never splits a number at its decimal point', () => {
+    expect(speechChunks('Speed 1.25 times.')).toEqual(['Speed 1.25 times.']);
+    const t = 'Take g = 9.8 metre per second squared for the whole of this question. The charge on an electron is 1.6 times 10 to the power minus 19 coulomb.';
+    const c = speechChunks(t);
+    expect(c.join(' ')).toBe(t);
+    expect(c.every((x) => !/\d\.$/.test(x))).toBe(true);
+  });
 });

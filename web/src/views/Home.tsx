@@ -102,9 +102,9 @@ export function Home() {
         <section className="band" aria-labelledby="limits-h">
           <h2 id="limits-h">Honest limits</h2>
           <ul className="facts">
-            <li>Voice input needs your own Sarvam API key (paste it on the <a href="/settings">Speech key</a> page) and an internet connection. Without one, answers can be typed and read back by the browser voice.</li>
+            <li>Voice input needs a Sarvam API key and an internet connection. On the hosted site speech uses the creator&apos;s key; a copy you run yourself needs one (see the <a href="/settings">Speech key</a> page). Without a key, answers can be typed and read back by the browser voice.</li>
             <li>English and Hindi are tested. Nine more languages are available but not yet tested.</li>
-            <li>Commands are recognised in English. Replace and spell work in English answers only.</li>
+            <li>Commands are recognised in English, and also in Hindi when the answer language is Hindi. Replace works in English and Hindi answers; spell in English answers only.</li>
             <li>Speed depends on Sarvam. In one of three live runs, one dictated piece took 19 seconds to appear. Its audio was already saved, and the student heard the capture sound at the pause as usual.</li>
             <li>Tested so far with one speaker.</li>
             <li>No login: anyone who can reach the server can open the supervisor pages. Not for maths or diagrams.</li>

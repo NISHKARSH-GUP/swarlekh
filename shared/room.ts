@@ -27,7 +27,7 @@ export interface RoomSummary {
 }
 
 // Swarlekh's own speech is not candidate activity: timer announcements must not make an idle candidate look busy.
-const TOOL_EVENTS = new Set<LogEvent['type']>(['speak-start', 'speak-end']);
+const TOOL_EVENTS = new Set<LogEvent['type']>(['speak-start', 'speak-end', 'time-up']);
 
 /** Plain wording for a log event, e.g. "Command: read sentence" or "Moved to question 3". */
 export function describeEvent(e: LogEvent): string {
@@ -42,6 +42,7 @@ export function describeEvent(e: LogEvent): string {
     case 'nav': return d ? `Moved to question ${d}` : 'Moved to another question';
     case 'submit': return 'Submitted';
     case 'choose': return d ? `Chose question ${d} to be marked` : 'Chose a question to be marked';
+    case 'time-up': return 'Time ran out';
     case 'speak-start': return 'Swarlekh speaking';
     case 'speak-end': return 'Swarlekh finished speaking';
   }

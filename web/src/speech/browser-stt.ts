@@ -91,7 +91,8 @@ export class BrowserLiveStt {
       }
     };
     r.onend = () => {
-      if (this.wanted && !this.broken) {
+      // only the current recogniser restarts: one stopped for a spoken reply must not come back beside its successor
+      if (this.wanted && !this.broken && this.rec === r) {
         try {
           r.start(); // Chrome ends continuous sessions after silence; keep going while listening is on
         } catch {

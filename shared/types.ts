@@ -33,6 +33,8 @@ export interface Piece {
   durationMs: number;
   status: 'saved' | 'transcribing' | 'done' | 'failed';
   text?: string; // cleaned text appended to the answer
+  /** Recognition gave up on this clip (it was refused, not a network problem); its audio is kept for the supervisor. */
+  gaveUp?: boolean;
 }
 
 /** Text plus the audio piece it came from (null when typed or edited in). */
@@ -79,7 +81,7 @@ export interface LogEvent {
   t: number;
   type:
     | 'listen-start' | 'listen-stop' | 'piece' | 'command' | 'command-unmatched'
-    | 'edit' | 'speak-start' | 'speak-end' | 'nav' | 'submit' | 'choose';
+    | 'edit' | 'speak-start' | 'speak-end' | 'nav' | 'submit' | 'choose' | 'time-up';
   detail?: string;
 }
 
