@@ -110,6 +110,21 @@ Commands are recognised in English in every session, and also in Hindi when the 
 
 Replies other than help are still spoken in English.
 
+## Question types
+
+A paper can mix written questions with true or false, multiple choice and fill in the blank. The supervisor pastes the paper as it is, and the type is found from the text: `True or false: …`, blanks written as `______`, and options on the lines under a question as `A) …`, `B) …`. A built-in practice paper, *Class 10 Science, mixed question types*, has one of each.
+
+| Type | Swarlekh reads | The student says | Accepted only if |
+|---|---|---|---|
+| True or false | the statement, then "say true or false" | "true", "it is false", "सही", "गलत" | exactly one of true or false, nothing else (so "not true" is refused) |
+| Multiple choice | the question and every option | "option C", "C", "option C, carbon dioxide", "विकल्प ग" | one option is named, and any words said are that option's words |
+| Fill in the blank | the sentence, saying "blank" where it is | the words for the blank | (blanks fill in order; "blank 2" chooses one) |
+
+- **Refused answers record nothing.** Swarlekh says what it heard and why. "Option A, carbon dioxide" when carbon dioxide is option C gives: *You said option A, but "Carbon dioxide" is option C. Nothing was recorded. Say just one option.* Two different options ("option A or option C") are refused in the same way. That way the answer sheet never holds an answer the student did not clearly give.
+- **Listening stops by itself** once an answer is taken, and the answer is read back ("Recorded: option C, Carbon dioxide."). Saying a new answer changes it. "Scratch that" removes it, and undo brings it back.
+- **The supervisor's sheet** shows every option with the chosen one marked in words, plus the recording behind the answer. Objective answers are covered by the answer record.
+- **Typing or a pointer** goes through the same rules, with on-screen buttons for true or false and for the options.
+
 ## Languages
 
 The dropdown lists the 11 languages that have both Sarvam recognition and a Sarvam voice.
