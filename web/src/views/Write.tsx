@@ -230,7 +230,7 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
         <h1 className="sr-only">{driver ? 'Swarlekh demo' : 'Swarlekh: answer sheet'}</h1>
         <section className="question-card" aria-labelledby="qhead">
           <p className="eyebrow" id="qhead">
-            Question {q.number} of {engine.paper.questions.length} · {q.marks} marks{q.wordLimit ? ` · about ${q.wordLimit} words` : ''}
+            Question {q.number} of {engine.paper.questions.length}{q.label ? ` (paper: ${q.label})` : ''} · {q.marks} marks{q.wordLimit ? ` · about ${q.wordLimit} words` : ''}
           </p>
           <p className="question-text">{q.text}</p>
           {isObjective(q) && <ObjectiveChoices engine={engine} />}

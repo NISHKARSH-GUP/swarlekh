@@ -9,24 +9,50 @@ import { detectKind, optionLine } from './objective';
  */
 export function parseQuestions(block: string): Question[] {
   const lines = block.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  // option lines belong to the question above them
-  const groups: { line: string; options: string[] }[] = [];
+  // option lines belong to the question above them; a line "OR" joins the questions on either side into a choice
+  const groups: { line: string; options: string[]; orBefore: boolean }[] = [];
+  let or = false;
   for (const l of lines) {
+    if (/^\(?\s*or\s*\)?$/i.test(l)) {
+      or = groups.length > 0;
+      continue;
+    }
     const opt = optionLine(l);
     const last = groups[groups.length - 1];
-    if (opt && last && opt[0] === last.options.length) last.options.push(opt[1]);
-    else groups.push({ line: l, options: [] });
+    if (opt && last && opt[0] === last.options.length && !or) last.options.push(opt[1]);
+    else groups.push({ line: l, options: [], orBefore: or });
+    or = false;
   }
-  return groups.map(({ line, options }, i) => {
+  const qs = groups.map(({ line, options }, i) => {
     const q = parseLine(line, i);
     if (options.length >= 2) return { ...q, kind: 'mcq' as const, options };
     const k = detectKind(q.text);
     return k.kind === 'written' ? q : { ...q, kind: k.kind, text: k.text };
   });
+  groups.forEach((g, i) => {
+    if (!g.orBefore) return;
+    const group = qs[i - 1].choiceGroup ?? `c${qs[i - 1].number}`;
+    qs[i - 1].choiceGroup = group;
+    qs[i].choiceGroup = group;
+  });
+  return qs;
+}
+
+/** "1(iii)" → "1, part 3"; "15(c)(ii)" → "15, part c 2" — how a printed label is spoken. */
+export function spokenLabel(label: string): string {
+  const roman: Record<string, number> = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15, xvi: 16, xvii: 17, xviii: 18, xix: 19, xx: 20 };
+  const m = label.match(/^(\d+)((?:\([a-z]+\))*)$/i);
+  if (!m) return label;
+  const parts = [...m[2].matchAll(/\(([a-z]+)\)/gi)].map((x) => String(roman[x[1].toLowerCase()] ?? x[1].toLowerCase()));
+  return parts.length ? `${m[1]}, part ${parts.join(' ')}` : m[1];
 }
 
 function parseLine(line: string, i: number): Question {
-  let text = line.replace(/^(?:q(?:uestion)?\s*)?\d+\s*[.):-]\s*/i, '');
+  // "3. …", "Q3) …", "1(iii). …", "15 (c) (ii) - …": the printed number, with any part labels
+  const lm = line.match(/^(?:q(?:uestion)?\s*)?(\d+)((?:\s*\([a-z]{1,5}\))*)\s*[.):-]\s*/i);
+  let text = lm ? line.slice(lm[0].length) : line;
+  const printed = lm ? `${lm[1]}${lm[2].replace(/\s+/g, '').toLowerCase()}` : '';
+  const label = printed && printed !== String(i + 1) ? printed : undefined;
   let marks = 1;
   let wordLimit: number | undefined;
   const pipe = text.split('|').map((x) => x.trim());
@@ -42,5 +68,5 @@ function parseLine(line: string, i: number): Question {
       text = text.slice(0, m.index).trim();
     }
   }
-  return { id: `q${i + 1}`, number: i + 1, text, marks, ...(wordLimit ? { wordLimit } : {}) };
+  return { id: `q${i + 1}`, number: i + 1, text, marks, ...(wordLimit ? { wordLimit } : {}), ...(label ? { label } : {}) };
 }

@@ -6,6 +6,7 @@ import { matchCommand, COMMAND_KEYTERMS, COMMAND_KEYTERMS_HI, normalise, type In
 import { readNumber } from '../../../shared/numbers';
 import { questionKeyterms } from '../../../shared/keyterms';
 import { HELP_SHORT, HELP_FULL, HELP_HI } from '../../../shared/phrases';
+import { describeQuestion } from '../../../shared/describe';
 export { HELP_FULL };
 import {
   appendPiece, removePiece, deleteSentence, replaceText, sentenceText, answerWords, noSuchSentence, newId, History,
@@ -314,27 +315,7 @@ export class Engine {
   }
 
   describeQuestion(i: number) {
-    const q = this.paper.questions[i];
-    const marks = `It carries ${q.marks} mark${q.marks === 1 ? '' : 's'}`;
-    const head = `Question ${q.number} of ${this.paper.questions.length}.`;
-    const end = (s: string) => (/[.?!।]$/.test(s) ? s : `${s}.`);
-    switch (kindOf(q)) {
-      case 'true_false':
-        return `${head} True or false. ${marks}. ${end(q.text)} Press Space and say true or false.`;
-      case 'mcq': {
-        const opts = (q.options ?? []).map((o, k) => `Option ${optionLetter(k)}: ${end(o)}`).join(' ');
-        const letters = (q.options ?? []).map((_, k) => optionLetter(k));
-        return `${head} Multiple choice. ${marks}. ${end(q.text)} ${opts} Press Space and say the option, for example option ${letters[0]}.`;
-      }
-      case 'fill_blank': {
-        const n = blankCount(q);
-        return `${head} Fill in the blank${n > 1 ? 's' : ''}. ${marks}. ${end(fillSentence(q))} Press Space and say the word${n > 1 ? 's for blank 1. Say blank 2 with C held to move to another blank' : ''}.`;
-      }
-      default: {
-        const limit = q.wordLimit ? `, and you should write about ${q.wordLimit} words` : '';
-        return `${head} ${marks}${limit}. ${q.text}`;
-      }
-    }
+    return describeQuestion(this.paper.questions, i);
   }
 
   /** Ask the voice to prepare what will certainly be said soon: the welcome and every question. */

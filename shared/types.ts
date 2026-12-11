@@ -10,6 +10,10 @@ export interface Question {
   kind?: 'written' | 'true_false' | 'mcq' | 'fill_blank';
   /** Multiple choice: the options, in order (A, B, C, …). */
   options?: string[];
+  /** The number as printed on the paper when it differs from `number`, e.g. "1(iii)" or "15(c)(ii)". */
+  label?: string;
+  /** Internal choice: questions with the same group are alternatives ("OR"); the student answers one of them. */
+  choiceGroup?: string;
 }
 
 export interface Paper {

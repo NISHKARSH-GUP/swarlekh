@@ -1,0 +1,32 @@
+// What the student hears when a question is read out. Shared so the supervisor's Listen button plays exactly this.
+import type { Question } from './types';
+import { blankCount, fillSentence, kindOf, optionLetter } from './objective';
+import { spokenLabel } from './paper';
+
+export function describeQuestion(questions: Question[], i: number): string {
+  const q = questions[i];
+  const marks = `It carries ${q.marks} mark${q.marks === 1 ? '' : 's'}`;
+  const others = q.choiceGroup ? questions.filter((o) => o.choiceGroup === q.choiceGroup && o !== q).map((o) => o.number) : [];
+  const head =
+    `Question ${q.number} of ${questions.length}.` +
+    (q.label ? ` On the paper, question ${spokenLabel(q.label)}.` : '') +
+    (others.length ? ` Answer either this or question ${others.join(' or ')}.` : '');
+  const end = (s: string) => (/[.?!।]$/.test(s) ? s : `${s}.`);
+  switch (kindOf(q)) {
+    case 'true_false':
+      return `${head} True or false. ${marks}. ${end(q.text)} Press Space and say true or false.`;
+    case 'mcq': {
+      const opts = (q.options ?? []).map((o, k) => `Option ${optionLetter(k)}: ${end(o)}`).join(' ');
+      const letters = (q.options ?? []).map((_, k) => optionLetter(k));
+      return `${head} Multiple choice. ${marks}. ${end(q.text)} ${opts} Press Space and say the option, for example option ${letters[0]}.`;
+    }
+    case 'fill_blank': {
+      const n = blankCount(q);
+      return `${head} Fill in the blank${n > 1 ? 's' : ''}. ${marks}. ${end(fillSentence(q))} Press Space and say the word${n > 1 ? 's for blank 1. Say blank 2 with C held to move to another blank' : ''}.`;
+    }
+    default: {
+      const limit = q.wordLimit ? `, and you should write about ${q.wordLimit} words` : '';
+      return `${head} ${marks}${limit}. ${q.text}`;
+    }
+  }
+}

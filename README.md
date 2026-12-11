@@ -134,6 +134,21 @@ A paper can mix written questions with true or false, multiple choice and fill i
 - **The supervisor's sheet** shows every option with the chosen one marked in words, plus the recording behind the answer. Objective answers are covered by the answer record.
 - **Typing or a pointer** goes through the same rules, with on-screen buttons for true or false and for the options.
 
+## Uploading a paper
+
+On **New paper**, the supervisor can upload the question paper as a PDF or Word (.docx) file instead of typing it. The file is read in the browser and is not sent anywhere. Swarlekh turns it into the question format below, fills in the title and duration, and shows a preview to check before saving:
+
+- **Question numbers as printed** ("1(iii)", "15(c)(ii)"), read aloud with each question.
+- **Multiple-choice options**, including assertion–reason codes printed once for several questions.
+- **Marks and word limits.**
+- **"OR" choices**, linked so the student hears "answer either this or question 6".
+- **Warnings** for figures the student cannot see, symbols that could not be read, too few options and leftover headings.
+- **A Listen button** that plays each question exactly as the student will hear it.
+
+It is built for English-medium CBSE and ICSE layouts. Scanned papers, and papers in Hindi or other scripts, are refused with the reason instead of being guessed at.
+
+For those, **Or use an AI assistant** gives a prompt to paste into ChatGPT, Claude or Gemini with the paper. The assistant's reply is pasted back into the questions box and checked the same way. It reformats the paper only; students' answers never go near a language model. The page warns not to give a confidential paper to an outside service before the exam unless the board allows it. (DECISIONS #46)
+
 ## Languages
 
 The dropdown lists the 11 languages that have both Sarvam recognition and a Sarvam voice.

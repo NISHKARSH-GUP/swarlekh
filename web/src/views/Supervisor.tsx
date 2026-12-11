@@ -10,6 +10,11 @@ import { sentenceText, answerWords } from '../../../shared/document';
 import { isAnswered, isObjective, answerText, kindOf, optionLetter } from '../../../shared/objective';
 import { verifyAudit, type AuditResult } from '../../../shared/audit';
 import { deleteSessionAudio, forgetLocal } from '../engine/persist';
+import { importPaper } from '../../../shared/import';
+import { questionWarnings, paperWarnings } from '../../../shared/review';
+import { describeQuestion } from '../../../shared/describe';
+import { AI_PROMPT } from '../../../shared/ai-prompt';
+import { BrowserTts, SarvamTts, SilentTts, type TtsProvider } from '../speech/tts';
 
 /**
  * Fetch JSON once, or every `pollMs` while `keepPolling(data)` holds. Polling pauses while the tab is hidden
@@ -240,6 +245,35 @@ export function SupervisorHome() {
   );
 }
 
+const UPLOAD_ACCEPT = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+interface ImportNote {
+  busy?: boolean;
+  message?: string;
+  warnings: string[];
+  failed?: boolean;
+}
+
+/** Plays a question exactly as the student will hear it, with the same voice when Sarvam is set up. */
+function useListen() {
+  const tts = useRef<TtsProvider | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
+  useEffect(() => () => tts.current?.stop(), []);
+  const toggle = async (id: string, text: string) => {
+    if (!tts.current) {
+      const browser: TtsProvider = BrowserTts.available() ? new BrowserTts() : new SilentTts(0);
+      const health = await fetch('/api/health').then((r) => r.json()).catch(() => ({}));
+      tts.current = health?.sarvam ? new SarvamTts(browser) : browser;
+    }
+    tts.current.stop();
+    if (playing === id) return setPlaying(null);
+    setPlaying(id);
+    await tts.current.speak(text, 'en-IN', 1);
+    setPlaying((p) => (p === id ? null : p));
+  };
+  return { playing, toggle };
+}
+
 export function NewPaper() {
   const [title, setTitle] = useState('');
   const [language, setLanguage] = useState<LanguageCode>('en-IN');
@@ -247,7 +281,44 @@ export function NewPaper() {
   const [extra, setExtra] = useState(20);
   const [block, setBlock] = useState('');
   const [status, setStatus] = useState<string | null>(null);
-  const questions = parseQuestions(block);
+  const [note, setNote] = useState<ImportNote | null>(null);
+  const [maxMarks, setMaxMarks] = useState<number | undefined>();
+  const [copied, setCopied] = useState('');
+  const listen = useListen();
+  const questions = useMemo(() => parseQuestions(block), [block]);
+  const checks = useMemo(() => questions.map(questionWarnings), [questions]);
+  const toCheck = checks.filter((c) => c.length).length;
+  const overall = useMemo(() => paperWarnings(questions, maxMarks), [questions, maxMarks]);
+
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (block.trim() && !window.confirm('Replace the questions already in the box with the ones from this file?')) return;
+    setNote({ busy: true, message: `Reading ${file.name}…`, warnings: [] });
+    try {
+      const { extractPages } = await import('../import/extract');
+      const r = importPaper(await extractPages(file));
+      if (!r.text) return setNote({ failed: true, message: `No questions could be taken from ${file.name}.`, warnings: r.warnings });
+      setBlock(r.text);
+      if (r.title && !title.trim()) setTitle(r.title);
+      if (r.durationMin) setDuration(r.durationMin);
+      setMaxMarks(r.maxMarks);
+      const n = parseQuestions(r.text).length;
+      setNote({ message: `Found ${n} question${n === 1 ? '' : 's'} in ${file.name}. Check each one below against the paper before saving.`, warnings: r.warnings });
+    } catch (err) {
+      setNote({ failed: true, message: `Could not read ${file.name}.`, warnings: [err instanceof Error ? err.message : String(err)] });
+    }
+  };
+  const copyPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(AI_PROMPT);
+      setCopied('Prompt copied.');
+    } catch {
+      setCopied('Could not copy. Select the prompt text below and copy it.');
+    }
+  };
+
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || questions.length === 0) {
@@ -265,6 +336,46 @@ export function NewPaper() {
       <SupHeader title="New paper" />
       <main id="main" className="page narrow">
         <h1>New paper</h1>
+
+        <section className="import-box" aria-labelledby="imp-h">
+          <h2 id="imp-h">Start from the question paper</h2>
+          <label htmlFor="p-file">Upload the paper (PDF or Word .docx)</label>
+          <input id="p-file" type="file" accept={UPLOAD_ACCEPT} aria-describedby="p-file-hint" onChange={onFile} disabled={note?.busy} />
+          <p className="hint" id="p-file-hint">
+            The file is read on this computer and is not sent anywhere. English papers with selectable text work best; scanned papers and
+            Hindi papers need the AI assistant below or typing.
+          </p>
+          <div role="status" aria-live="polite" data-testid="import-status">
+            {note?.message && <p className={note.failed ? 'import-failed' : undefined}>{note.message}</p>}
+            {note && note.warnings.length > 0 && (
+              <ul className="review-warn">
+                {note.warnings.map((w, k) => <li key={k}>{w}</li>)}
+              </ul>
+            )}
+          </div>
+
+          <details className="ai-help">
+            <summary>Or use an AI assistant (ChatGPT, Claude, Gemini)</summary>
+            <p className="warn-box">
+              <strong>Confidential papers:</strong> only give a paper to an outside AI service when your board allows it, for example a
+              practice paper, or a paper whose exam has already begun. Before the exam, uploading it can count as a leak.
+            </p>
+            <ol>
+              <li>Copy the prompt.</li>
+              <li>Open the assistant, paste the prompt and attach the paper (PDF or a clear photo).</li>
+              <li>Paste the assistant's reply into the questions box below and check every question.</li>
+            </ol>
+            <p>
+              <button type="button" className="btn" onClick={copyPrompt}>Copy prompt</button>{' '}
+              <span role="status">{copied}</span>
+            </p>
+            <details>
+              <summary>Show the prompt</summary>
+              <pre className="prompt-text">{AI_PROMPT}</pre>
+            </details>
+          </details>
+        </section>
+
         <form className="form" onSubmit={save}>
           <label htmlFor="p-title">Title</label>
           <input id="p-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
@@ -292,19 +403,46 @@ export function NewPaper() {
             Marks and word limit are optional at the end: <code>(5 marks, 120 words)</code>, <code>[3]</code> or <code>| 5 | 120</code>.
             Other question types are found from the text: start with <code>True or false:</code>, write each blank as <code>______</code>,
             and put multiple-choice options on the lines below the question as <code>A) …</code>, <code>B) …</code>.
+            A line with only <code>OR</code> between two questions means the student answers one of them.
           </p>
           <textarea id="p-q" aria-describedby="p-q-hint" rows={8} value={block} onChange={(e) => setBlock(e.target.value)} />
 
           {questions.length > 0 && (
-            <section aria-label="Preview">
-              <h2>Preview</h2>
+            <section aria-labelledby="prev-h">
+              <h2 id="prev-h">Preview: {questions.length} question{questions.length === 1 ? '' : 's'}{toCheck ? `, ${toCheck} to check` : ''}</h2>
+              {overall.length > 0 && (
+                <ul className="review-warn">
+                  {overall.map((w, k) => <li key={k}>{w}</li>)}
+                </ul>
+              )}
               <ol className="preview">
-                {questions.map((q) => (
-                  <li key={q.id}>
-                    {q.text} <span className="meta">· {KIND_NAME[kindOf(q)]} · {q.marks} mark{q.marks === 1 ? '' : 's'}{q.wordLimit ? ` · about ${q.wordLimit} words` : ''}</span>
-                    {q.options && <ol type="A" className="preview-options">{q.options.map((o, k) => <li key={k}>{o}</li>)}</ol>}
-                  </li>
-                ))}
+                {questions.map((q, i) => {
+                  const others = q.choiceGroup ? questions.filter((o) => o.choiceGroup === q.choiceGroup && o !== q).map((o) => o.number) : [];
+                  return (
+                    <li key={q.id}>
+                      {q.label && <strong>{q.label}. </strong>}
+                      {q.text}{' '}
+                      <span className="meta">
+                        · {KIND_NAME[kindOf(q)]} · {q.marks} mark{q.marks === 1 ? '' : 's'}{q.wordLimit ? ` · about ${q.wordLimit} words` : ''}
+                        {others.length ? ` · either this or question ${others.join(' or ')}` : ''}
+                      </span>
+                      {q.options && <ol type="A" className="preview-options">{q.options.map((o, k) => <li key={k}>{o}</li>)}</ol>}
+                      {checks[i].length > 0 && (
+                        <ul className="review-warn" aria-label={`Check question ${q.number}`}>
+                          {checks[i].map((w, k) => <li key={k}>{w}</li>)}
+                        </ul>
+                      )}
+                      <button
+                        type="button"
+                        className="btn small"
+                        aria-label={`${listen.playing === q.id ? 'Stop' : 'Listen to'} question ${q.number} as the student hears it`}
+                        onClick={() => listen.toggle(q.id, describeQuestion(questions, i))}
+                      >
+                        {listen.playing === q.id ? 'Stop' : 'Listen'}
+                      </button>
+                    </li>
+                  );
+                })}
               </ol>
             </section>
           )}
@@ -484,7 +622,7 @@ export function SessionSheet({ id }: { id: string }) {
           const words = a ? answerWords(a) : 0;
           return (
             <section key={q.id} className="answer-block" aria-labelledby={`h-${q.id}`}>
-              <h2 id={`h-${q.id}`}>Question {q.number} <span className="meta">· {q.marks} mark{q.marks === 1 ? '' : 's'}{isObjective(q) ? ` · ${KIND_NAME[kindOf(q)]}` : `${q.wordLimit ? ` · limit about ${q.wordLimit} words` : ''} · ${words} words written`}</span></h2>
+              <h2 id={`h-${q.id}`}>Question {q.label ?? q.number} <span className="meta">· {q.marks} mark{q.marks === 1 ? '' : 's'}{isObjective(q) ? ` · ${KIND_NAME[kindOf(q)]}` : `${q.wordLimit ? ` · limit about ${q.wordLimit} words` : ''} · ${words} words written`}</span></h2>
               <p className="question-text">{q.text}</p>
               {isObjective(q) ? (
                 <ObjectiveAnswer q={q} s={s} />

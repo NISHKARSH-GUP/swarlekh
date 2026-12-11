@@ -27,7 +27,7 @@ export default defineConfig({
     {
       // Firefox: the screens, demo, accessibility and keys, plus the speech building blocks (fake microphone)
       name: 'firefox',
-      testMatch: /(container|demo|keyboard|supervisor|settings|capabilities)\.spec\.ts/,
+      testMatch: /(container|demo|keyboard|supervisor|settings|capabilities|upload)\.spec\.ts/,
       use: {
         ...devices['Desktop Firefox'],
         launchOptions: {
@@ -38,7 +38,7 @@ export default defineConfig({
     {
       // WebKit (Safari's engine): same set
       name: 'webkit',
-      testMatch: /(container|demo|keyboard|supervisor|settings|capabilities)\.spec\.ts/,
+      testMatch: /(container|demo|keyboard|supervisor|settings|capabilities|upload)\.spec\.ts/,
       use: { ...devices['Desktop Safari'] },
     },
   ],

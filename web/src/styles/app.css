@@ -362,3 +362,15 @@ section + section { margin-top: 48px; }
 
 .nowrap { white-space: nowrap; }
 .room-table .room-id { display: block; }
+
+/* New paper: upload, AI prompt, review */
+.import-box { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 20px 24px; margin: 0 0 28px; display: grid; gap: 10px; }
+.import-box h2 { margin: 0; font-size: 22px; }
+.import-box input[type='file'] { font: inherit; }
+.import-failed { color: var(--danger); font-weight: 600; margin: 0; }
+.review-warn { margin: 6px 0; padding-left: 22px; color: var(--danger); font-size: 15px; }
+.review-warn li { margin: 2px 0; }
+.warn-box { border-left: 4px solid var(--danger); padding: 8px 12px; background: var(--paper); margin: 10px 0; }
+.ai-help summary { cursor: pointer; font-weight: 600; }
+.prompt-text { white-space: pre-wrap; font: 14px/1.5 var(--font-mono); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 12px; max-height: 320px; overflow: auto; }
+.preview > li { margin: 10px 0 14px; }
