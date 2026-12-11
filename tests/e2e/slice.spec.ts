@@ -85,6 +85,7 @@ test('walking slice: listen, pause-cut, transcribe, read back, edit by command',
 // Hold to talk (noisy rooms): records only while Space is held, as one 16 kHz clip with pre-roll, no voice detector.
 test('hold to talk: Space held records one clip; let go and it is transcribed and read back', async ({ page }) => {
   await page.goto('/write?new');
+  await page.getByRole('button', { name: /Begin/ }).waitFor(); // the page has loaded and listens for keys
   await page.keyboard.press('Space'); // begin
   await expect(page.getByTestId('caption')).toContainText('Question 1 of 3');
   await page.getByLabel('Hold Space to talk (for noisy rooms)').check();
