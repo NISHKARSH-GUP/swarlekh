@@ -128,4 +128,60 @@ test.describe('@container', () => {
     await page.request.delete(`/api/sessions/${sid}`);
     await page.request.delete(`/api/sessions/${done}`);
   });
+
+  test('question types: pasted paper is detected, answers are taken by the rules, the sheet shows the choice', async ({ page, browserName }) => {
+    skipAxe = axeCrashesHere(browserName);
+    const title = `Mixed paper ${Date.now()}`;
+    await page.goto('/supervisor/paper/new');
+    await page.getByLabel('Title').fill(title);
+    await page.getByLabel('Questions, one per line').fill([
+      '1. True or false: Light travels faster than sound. (1)',
+      '2. Which gas do plants take in for photosynthesis? (1)',
+      'A) Oxygen', 'B) Nitrogen', 'C) Carbon dioxide', 'D) Hydrogen',
+      '3. The green pigment in leaves is called ______. [1]',
+    ].join('\n'));
+    const preview = page.getByRole('region', { name: 'Preview' });
+    await expect(preview).toContainText('true or false');
+    await expect(preview).toContainText('multiple choice');
+    await expect(preview).toContainText('fill in the blank');
+    await expect(preview).toContainText('Carbon dioxide');
+    await page.getByRole('button', { name: 'Save paper' }).click();
+    await expect(page).toHaveURL(/\/supervisor$/);
+    await page.getByRole('row').filter({ hasText: title }).getByRole('link', { name: /Start a session/ }).click();
+
+    await page.getByRole('button', { name: /Begin/ }).click();
+    await page.keyboard.press('Escape');
+    const caption = page.getByTestId('caption');
+    if (!(await page.getByRole('textbox', { name: 'Add to answer' }).isVisible())) await page.getByText('Type instead').click();
+    const typed = page.getByRole('textbox', { name: 'Add to answer' });
+    await typed.fill('True.');
+    await typed.press('Enter');
+    await expect(page.getByTestId('objective-answer')).toContainText('True');
+    expect(await serious(page)).toEqual([]);
+
+    await page.getByRole('textbox', { name: 'Command' }).fill('next question');
+    await page.getByRole('textbox', { name: 'Command' }).press('Enter');
+    await expect(page.getByRole('button', { name: /Carbon dioxide/ })).toBeVisible();
+    await typed.fill('Option A, carbon dioxide.');
+    await typed.press('Enter');
+    await expect(caption).toHaveText('You said option A, but "Carbon dioxide" is option C. Nothing was recorded. Say just one option.');
+    await expect(page.getByTestId('objective-answer')).not.toContainText('Option');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /Carbon dioxide/ }).click();
+    await expect(page.getByRole('button', { name: /Carbon dioxide/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('objective-answer')).toContainText('Option C: Carbon dioxide');
+    expect(await serious(page)).toEqual([]);
+    await page.waitForTimeout(800); // debounced server sync
+
+    await page.goto('/supervisor');
+    const srow = page.getByRole('region', { name: 'Sessions' }).getByRole('row').filter({ hasText: title });
+    await expect(srow).toContainText('2 of 3');
+    await srow.getByRole('link', { name: /Open answer sheet/ }).click();
+    await expect(page.getByText('Answer: True', { exact: false }).first()).toBeVisible();
+    await expect(page.locator('.options li.chosen')).toContainText('Carbon dioxide · chosen');
+    await expect(page.getByText('Record intact', { exact: false })).toBeVisible();
+    expect(await serious(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Delete this session and its audio' }).click();
+    await page.getByRole('button', { name: 'Yes, delete' }).click();
+  });
 });

@@ -338,3 +338,21 @@ section + section { margin-top: 48px; }
 .speed { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-width: 0; }
 .speed .btn { flex: 1 1 0; min-width: 0; }
 .speed-value { min-width: 3.2ch; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* objective questions: options, the chosen one marked in words as well as by weight and border */
+.options { list-style: none; padding: 0; margin: 0.75rem 0; display: grid; gap: 0.5rem; }
+.options li { display: flex; align-items: baseline; gap: 0.6rem; padding: 0.55rem 0.8rem; border: 1px solid var(--rule); border-radius: 10px; background: var(--sheet); }
+.options li.chosen { border: 2px solid var(--accent); background: var(--accent-soft); font-weight: 600; }
+.opt-letter { font-weight: 700; min-width: 1.4ch; }
+.answer-line { margin: 0.5rem 0 0; }
+
+/* student view: objective answers */
+.choices { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+.options-list { flex-direction: column; align-items: stretch; }
+.btn.choice { justify-content: flex-start; text-align: left; gap: 0.6rem; }
+.btn.choice[aria-pressed='true'] { border: 2px solid var(--accent); background: var(--accent-soft); font-weight: 600; }
+.chosen-tag { font-weight: 600; }
+.objective-status { padding: 0 32px; }
+.objective-status .empty { padding-left: 0; }
+.obj-answer { font-size: 1.35rem; line-height: 1.5; margin: 0; }
+.obj-answer .meta { display: block; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; }

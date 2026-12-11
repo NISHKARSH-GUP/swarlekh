@@ -2,7 +2,9 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Paper, SessionState } from '../../shared/types';
-import { SAMPLE_PAPER } from '../../shared/sample-paper';
+import { SAMPLE_PAPER, SAMPLE_MIXED_PAPER } from '../../shared/sample-paper';
+
+const BUILT_IN = [SAMPLE_PAPER, SAMPLE_MIXED_PAPER];
 
 const DATA = path.resolve(process.env.DATA_DIR || 'data');
 const SAFE = /^[A-Za-z0-9_-]{1,80}$/;
@@ -30,11 +32,12 @@ export async function listPapers(): Promise<Paper[]> {
   await fs.mkdir(dir, { recursive: true });
   const files = (await fs.readdir(dir)).filter((f) => f.endsWith('.json'));
   const papers = (await Promise.all(files.map((f) => readJson<Paper>(path.join(dir, f))))).filter(Boolean) as Paper[];
-  if (!papers.find((p) => p.id === SAMPLE_PAPER.id)) papers.unshift(SAMPLE_PAPER);
+  for (const b of [...BUILT_IN].reverse()) if (!papers.find((p) => p.id === b.id)) papers.unshift(b);
   return papers;
 }
 export async function getPaper(id: string): Promise<Paper | null> {
-  if (id === SAMPLE_PAPER.id) return (await readJson<Paper>(path.join(DATA, 'papers', `${id}.json`))) ?? SAMPLE_PAPER;
+  const builtIn = BUILT_IN.find((b) => b.id === id);
+  if (builtIn) return (await readJson<Paper>(path.join(DATA, 'papers', `${id}.json`))) ?? builtIn;
   return readJson<Paper>(path.join(DATA, 'papers', `${safeId(id)}.json`));
 }
 export async function savePaper(p: Paper) {

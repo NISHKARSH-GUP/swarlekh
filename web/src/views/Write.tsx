@@ -4,6 +4,7 @@ import { formatTimeLeft } from '../engine/engine';
 import { bootEngine, bootDemo, type Health } from '../engine/boot';
 import type { DemoDriver } from '../demo/demo';
 import { sentenceText, answerWords } from '../../../shared/document';
+import { isObjective, kindOf, optionLetter, answerText, blankCount } from '../../../shared/objective';
 import { KEYS } from '../config/keys';
 import { LANGUAGES, type LanguageCode } from '../../../shared/types';
 import { getBrowserKey } from '../speech/browser-key';
@@ -102,6 +103,47 @@ function useShortcuts(engine: Engine | undefined, driver?: DemoDriver) {
   }, [engine, driver]);
 }
 
+const HOW_TO_ANSWER = {
+  written: '',
+  true_false: 'Press Space and say true or false.',
+  mcq: 'Press Space and say the option, for example option A.',
+  fill_blank: 'Press Space and say the words for the blank.',
+} as const;
+
+/** Options as buttons, for anyone typing or using a pointer. Voice is the main way; both go through the same rules. */
+function ObjectiveChoices({ engine }: { engine: Engine }) {
+  const q = engine.question;
+  const a = engine.answer;
+  const busy = engine.listening || !engine.started || engine.session.submitted;
+  if (kindOf(q) === 'true_false') {
+    return (
+      <div className="choices" role="group" aria-label="Your answer">
+        {(['true', 'false'] as const).map((v) => (
+          <button key={v} className="btn choice" aria-pressed={a.choice === v} disabled={busy} onClick={() => void engine.choose(v)}>
+            {v === 'true' ? 'True' : 'False'}{a.choice === v && <span className="chosen-tag"> · chosen</span>}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  if (kindOf(q) === 'mcq') {
+    return (
+      <div className="choices options-list" role="group" aria-label="Options">
+        {(q.options ?? []).map((o, k) => {
+          const letter = optionLetter(k);
+          return (
+            <button key={k} className="btn choice" aria-pressed={a.choice === letter} disabled={busy} onClick={() => void engine.choose(letter)}>
+              <span className="opt-letter">{letter}</span> {o}{a.choice === letter && <span className="chosen-tag"> · chosen</span>}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+  const n = blankCount(q);
+  return <p className="meta">{n} blank{n === 1 ? '' : 's'}. Say the words; with several blanks, hold C and say “blank 2” to fill another one.</p>;
+}
+
 function Key({ k }: { k: string }) {
   return <kbd className="keycap">{k}</kbd>;
 }
@@ -185,9 +227,19 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
             Question {q.number} of {engine.paper.questions.length} · {q.marks} marks{q.wordLimit ? ` · about ${q.wordLimit} words` : ''}
           </p>
           <p className="question-text">{q.text}</p>
+          {isObjective(q) && <ObjectiveChoices engine={engine} />}
         </section>
 
         <section className="sheet" aria-label="Answer">
+          {isObjective(q) ? (
+            <div className="objective-status">
+              <p className="obj-answer" data-testid="objective-answer">
+                {answerText(q, a) ? <><span className="meta">Your answer</span> {answerText(q, a)}</> : <span className="empty">{engine.started ? HOW_TO_ANSWER[kindOf(q)] : 'Press Space to begin. The question will be read aloud.'}</span>}
+              </p>
+              {engine.pending.length > 0 && <p className="live" aria-hidden="true">Transcribing…</p>}
+              {st === 'listening' && <p className="live listening" aria-hidden="true">● Listening…</p>}
+            </div>
+          ) : (<>
           {a.sentences.length === 0 && engine.pending.length === 0 && (
             <p className="empty">{engine.started ? 'Press Space and start speaking. The answer appears here.' : 'Press Space to begin. The question will be read aloud.'}</p>
           )}
@@ -211,13 +263,18 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
               </li>
             )}
           </ol>
+          </>)}
         </section>
       </main>
 
       <aside className="rail" aria-label="Controls">
         <div className="stats">
-          <div><span className="stat-n">{words}</span> words{q.wordLimit ? ` of about ${q.wordLimit}` : ''}</div>
-          <div><span className="stat-n">{a.sentences.length}</span> sentences</div>
+          {isObjective(q) ? (
+            <div><span className="stat-n">{answerText(q, a) ? '✓' : '–'}</span> {answerText(q, a) ? 'answered' : 'not answered'}</div>
+          ) : (<>
+            <div><span className="stat-n">{words}</span> words{q.wordLimit ? ` of about ${q.wordLimit}` : ''}</div>
+            <div><span className="stat-n">{a.sentences.length}</span> sentences</div>
+          </>)}
         </div>
 
         {engine.lastCommand && (

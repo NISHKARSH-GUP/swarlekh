@@ -7,6 +7,7 @@ import { parseQuestions } from '../../../shared/paper';
 import { summarise, summaryCsv, fmtDuration } from '../../../shared/summary';
 import { roomCounts, type RoomStatus, type RoomSummary } from '../../../shared/room';
 import { sentenceText, answerWords } from '../../../shared/document';
+import { isAnswered, isObjective, answerText, kindOf, optionLetter } from '../../../shared/objective';
 import { verifyAudit, type AuditResult } from '../../../shared/audit';
 import { deleteSessionAudio, forgetLocal } from '../engine/persist';
 
@@ -215,7 +216,7 @@ export function SupervisorHome() {
               <tbody>
                 {sessions.data.map((s) => {
                   const p = byId.get(s.paperId);
-                  const answered = p ? p.questions.filter((q) => s.answers[q.id]?.sentences.length).length : 0;
+                  const answered = p ? p.questions.filter((q) => isAnswered(q, s.answers[q.id])).length : 0;
                   const words = p ? p.questions.reduce((n, q) => n + (s.answers[q.id] ? answerWords(s.answers[q.id]) : 0), 0) : 0;
                   return (
                     <tr key={s.id}>
@@ -285,7 +286,11 @@ export function NewPaper() {
           </div>
 
           <label htmlFor="p-q">Questions, one per line</label>
-          <p className="hint" id="p-q-hint">Marks and word limit are optional at the end: <code>(5 marks, 120 words)</code>, <code>[3]</code> or <code>| 5 | 120</code>.</p>
+          <p className="hint" id="p-q-hint">
+            Marks and word limit are optional at the end: <code>(5 marks, 120 words)</code>, <code>[3]</code> or <code>| 5 | 120</code>.
+            Other question types are found from the text: start with <code>True or false:</code>, write each blank as <code>______</code>,
+            and put multiple-choice options on the lines below the question as <code>A) …</code>, <code>B) …</code>.
+          </p>
           <textarea id="p-q" aria-describedby="p-q-hint" rows={8} value={block} onChange={(e) => setBlock(e.target.value)} />
 
           {questions.length > 0 && (
@@ -293,7 +298,10 @@ export function NewPaper() {
               <h2>Preview</h2>
               <ol className="preview">
                 {questions.map((q) => (
-                  <li key={q.id}>{q.text} <span className="meta">· {q.marks} mark{q.marks === 1 ? '' : 's'}{q.wordLimit ? ` · about ${q.wordLimit} words` : ''}</span></li>
+                  <li key={q.id}>
+                    {q.text} <span className="meta">· {KIND_NAME[kindOf(q)]} · {q.marks} mark{q.marks === 1 ? '' : 's'}{q.wordLimit ? ` · about ${q.wordLimit} words` : ''}</span>
+                    {q.options && <ol type="A" className="preview-options">{q.options.map((o, k) => <li key={k}>{o}</li>)}</ol>}
+                  </li>
                 ))}
               </ol>
             </section>
@@ -352,6 +360,38 @@ function AnswerRecord({ r }: { r: AuditResult }) {
       <ul>
         {r.problems.map((x, i) => <li key={i}>{x}</li>)}
       </ul>
+    </div>
+  );
+}
+
+const KIND_NAME = { written: 'written', true_false: 'true or false', mcq: 'multiple choice', fill_blank: 'fill in the blank' } as const;
+
+/** An objective answer on the sheet: the options with the chosen one marked in words, and the recording behind it. */
+function ObjectiveAnswer({ q, s }: { q: Paper['questions'][number]; s: SessionState }) {
+  const a = s.answers[q.id];
+  const t = answerText(q, a);
+  // the recording behind the answer: the last accepted piece for this question
+  const last = [...(s.pieceOrder ?? [])].reverse().find((pid) => s.pieces[pid]?.questionId === q.id);
+  const audio = last && (s.pieces[last]?.durationMs ?? 0) > 0 ? [last] : [];
+  return (
+    <div className="objective-answer">
+      {kindOf(q) === 'mcq' && (
+        <ol className="options" type="A">
+          {(q.options ?? []).map((o, k) => {
+            const chosen = a?.choice === optionLetter(k);
+            return (
+              <li key={k} className={chosen ? 'chosen' : ''}>
+                <span className="opt-letter" aria-hidden="true">{optionLetter(k)}</span> {o}
+                {chosen && <strong className="chosen-tag"> · chosen</strong>}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <p className="answer-line">
+        <strong>Answer:</strong> {t ?? <span className="meta">Not answered.</span>}
+        {t && <span className="no-print trail"> <AudioTrail sessionId={s.id} pieceIds={audio} /></span>}
+      </p>
     </div>
   );
 }
@@ -442,9 +482,11 @@ export function SessionSheet({ id }: { id: string }) {
           const words = a ? answerWords(a) : 0;
           return (
             <section key={q.id} className="answer-block" aria-labelledby={`h-${q.id}`}>
-              <h2 id={`h-${q.id}`}>Question {q.number} <span className="meta">· {q.marks} mark{q.marks === 1 ? '' : 's'}{q.wordLimit ? ` · limit about ${q.wordLimit} words` : ''} · {words} words written</span></h2>
+              <h2 id={`h-${q.id}`}>Question {q.number} <span className="meta">· {q.marks} mark{q.marks === 1 ? '' : 's'}{isObjective(q) ? ` · ${KIND_NAME[kindOf(q)]}` : `${q.wordLimit ? ` · limit about ${q.wordLimit} words` : ''} · ${words} words written`}</span></h2>
               <p className="question-text">{q.text}</p>
-              {!a?.sentences.length ? (
+              {isObjective(q) ? (
+                <ObjectiveAnswer q={q} s={s} />
+              ) : !a?.sentences.length ? (
                 <p className="meta">Not answered.</p>
               ) : (
                 <ol className="sentences">
