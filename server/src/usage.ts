@@ -26,7 +26,10 @@ interface UsageFile {
   start: number | null;
   spent: number;
   exhausted: boolean; // Sarvam answered 402: the real balance is empty
+  exhaustedAt?: number; // when that was last seen; checked again after RECHECK_MS (the owner may have topped up)
 }
+/** After a 402, the server's key is tried again this often, so a top-up brings speech back without a restart. */
+const RECHECK_MS = 10 * 60_000;
 const file = () => path.join(path.resolve(process.env.DATA_DIR || 'data'), 'usage.json');
 let state: UsageFile = { since: new Date().toISOString(), start: null, spent: 0, exhausted: false };
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -79,7 +82,22 @@ export function recordServerSpend(credits: number) {
 }
 export function markExhausted() {
   state.exhausted = true;
+  state.exhaustedAt = Date.now();
   save();
+}
+/** A request on the server's key succeeded: if it was marked used up, it is not any more. */
+export function markWorking() {
+  if (!state.exhausted) return;
+  state.exhausted = false;
+  state.exhaustedAt = undefined;
+  save();
+}
+/** Marked used up long enough ago that one small request should check again; claiming it restarts the wait. */
+export function claimRecheck(): boolean {
+  if (!state.exhausted || Date.now() - (state.exhaustedAt ?? 0) < RECHECK_MS) return false;
+  state.exhaustedAt = Date.now();
+  save();
+  return true;
 }
 
 export function usageSummary() {

@@ -7,3 +7,12 @@ test-results
 playwright-report
 web/public/vad
 fixtures/audio/**/*.wav
+# local-only folders (never committed): kept out of the build context
+deck
+video
+papers-local
+sound-options
+.claude
+CLAUDE.md
+CLAUDE.local.md
+.vscode

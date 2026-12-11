@@ -1,6 +1,7 @@
 // JSON file store. Chosen over SQLite to avoid native builds in Docker (see docs/DECISIONS.md).
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import type { Paper, SessionState } from '../../shared/types';
 import { SAMPLE_PAPER, SAMPLE_MIXED_PAPER } from '../../shared/sample-paper';
 
@@ -15,7 +16,7 @@ export const safeId = (id: string) => {
 
 async function writeAtomic(file: string, data: string | Buffer) {
   await fs.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`; // unique: two saves at once never share a temp file
   await fs.writeFile(tmp, data);
   await fs.rename(tmp, file);
 }
@@ -51,6 +52,22 @@ export async function listSessions(): Promise<SessionState[]> {
   const all = (await Promise.all(files.map((f) => readJson<SessionState>(path.join(dir, f))))).filter(Boolean) as SessionState[];
   return all.sort((a, b) => b.updatedAt - a.updatedAt);
 }
+/**
+ * Run read-modify-write steps on one session one at a time (a student's save and a supervisor's review can
+ * arrive together; neither may lose the other's change).
+ */
+const sessionLocks = new Map<string, Promise<unknown>>();
+export function withSession<T>(id: string, fn: () => Promise<T>): Promise<T> {
+  const prev = sessionLocks.get(id) ?? Promise.resolve();
+  const run = prev.catch(() => undefined).then(fn);
+  const tail = run.catch(() => undefined);
+  sessionLocks.set(id, tail);
+  void tail.then(() => {
+    if (sessionLocks.get(id) === tail) sessionLocks.delete(id);
+  });
+  return run;
+}
+
 export const getSession = (id: string) => readJson<SessionState>(path.join(DATA, 'sessions', `${safeId(id)}.json`));
 export async function saveSession(s: SessionState) {
   const cur = await getSession(s.id);

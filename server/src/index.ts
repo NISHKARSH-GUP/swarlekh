@@ -2,10 +2,11 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import multer from 'multer';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { sarvamKey, sarvamStt, sarvamTts, KeyMissingError, setSavedKey, keySource, keyHint, hasEnvKey, requestKey } from './sarvam';
 import * as store from './store';
-import { loadUsage, allowServerKey, recordServerSpend, markExhausted, usageSummary, sttCost, ttsCost, forKey } from './usage';
+import { loadUsage, allowServerKey, recordServerSpend, markExhausted, markWorking, claimRecheck, usageSummary, sttCost, ttsCost, forKey } from './usage';
 import type { Paper, SessionState } from '../../shared/types';
 import { checkContinuation } from '../../shared/audit';
 import { roomSummary, byNewest } from '../../shared/room';
@@ -30,34 +31,52 @@ const sharedKey = () => process.env.SARVAM_KEY_IS_SHARED === '1';
  * Which key pays for this request: the visitor's own (header), else the server's (metered; no limits).
  * Returns null and answers 503 when the server's key may not be used now.
  */
-function payer(req: Request, res: Response): { key?: string; meter?: (credits: number) => void } | null {
+function payer(req: Request, res: Response): { key?: string; meter?: (credits: number) => void; ok?: () => void } | null {
   const own = requestKey(req.headers['x-sarvam-key']);
   if (own) return { key: own };
   if (!sarvamKey()) return {}; // no key at all: the handler reports key_not_set
   forKey(sarvamKey());
-  if (!allowServerKey().ok) {
+  if (!allowServerKey().ok && !claimRecheck()) {
     res.status(503).json({ error: 'creator_exhausted', message: 'The speech credits on this server’s key are used up. Add your own Sarvam key on the Speech key page.' });
     return null;
   }
-  return { meter: (credits) => recordServerSpend(credits) };
+  return { meter: (credits) => recordServerSpend(credits), ok: markWorking };
 }
-/** Seconds of audio in a request: exact for WAV, else the length the browser reports. */
+/**
+ * Seconds of audio in a request: exact for WAV. Otherwise the length the browser reports, but never less than
+ * the file size suggests (about 4 kB a second for compressed speech) or 1 s, so the estimate cannot be talked down.
+ */
 function audioSeconds(buf: Buffer, mime: string, reported: unknown) {
   if (mime.includes('wav') && buf.length > 44) return (buf.length - 44) / 32000; // 16 kHz, 16-bit mono
   const r = Number(reported);
-  return Number.isFinite(r) && r > 0 ? Math.min(30, r) : 3;
+  return Math.min(30, Math.max(Number.isFinite(r) && r > 0 ? r : 3, buf.length / 4000, 1));
+}
+/** A /api/settings/key request comes from this computer: a loopback peer, or Docker's port published on loopback only. */
+const IN_DOCKER = existsSync('/.dockerenv');
+const loopbackPeer = (req: Request) => {
+  const a = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+  return a === '127.0.0.1' || a === '::1' || (isIP(a) === 4 && a.startsWith('127.'));
+};
+/** The fields every reader of a session relies on (the exam room, the sheet, the benchmark). */
+function sessionShapeOk(s: SessionState): boolean {
+  const obj = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  return typeof s.paperId === 'string' && obj(s.answers) && obj(s.pieces) && Array.isArray(s.log) && num(s.createdAt) && num(s.updatedAt) && num(s.currentQuestion);
 }
 const wrap = (fn: H) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
 
 // ---- Speech key page ----
 // Only from this computer: the Host the browser used must be localhost (also blocks other sites' forms,
 // since cross-site requests to this JSON API need a matching Origin). ALLOW_REMOTE_SETTINGS=1 lifts it.
+// The Host header alone can be faked by anyone who can reach the port, so the connection itself must come from
+// this computer too. In Docker every connection arrives from the bridge, so there the guarantee comes from
+// publishing the port on 127.0.0.1 only (docker-compose.yml).
 const isLocal = (req: Request) => {
   if (process.env.ALLOW_REMOTE_SETTINGS === '1') return true;
   const host = (req.headers.host ?? '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
   const origin = req.headers.origin;
   const originOk = !origin || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin);
-  return ['localhost', '127.0.0.1', '::1'].includes(host) && originOk;
+  return ['localhost', '127.0.0.1', '::1'].includes(host) && originOk && (IN_DOCKER || loopbackPeer(req));
 };
 app.get('/api/settings', (req, res) => {
   const shared = sharedKey() && keySource() === 'env';
@@ -85,6 +104,8 @@ app.post(
     }
     await store.writeSettings({ sarvamKey: key });
     setSavedKey(key);
+    forKey(key);
+    markWorking(); // the key just worked: if this account was marked used up (and has been topped up), it is not
     res.json({ sarvam: true, source: keySource(), hint: keyHint() });
   }),
 );
@@ -121,6 +142,10 @@ app.delete(
 
 app.get('/api/health', (_req, res) => {
   if (sarvamKey()) forKey(sarvamKey());
+  // used up a while ago: one tiny request checks whether the account has been topped up (answers the next visit)
+  if (sarvamKey() && claimRecheck()) {
+    sarvamTts('Ok.', 'en-IN', 1, undefined, undefined, () => recordServerSpend(ttsCost(3))).then(markWorking, () => undefined);
+  }
   const u = sarvamKey() ? usageSummary() : null;
   // a server key whose credits are used up does not count: clients then fall back or ask for their own key
   res.json({ ok: true, sarvam: Boolean(sarvamKey()) && !u?.exhausted, shared: sharedKey() && keySource() === 'env' });
@@ -146,6 +171,7 @@ app.post(
       key: p.key, // the visitor's own key, used for this request only
       onAttempt: p.meter && (() => p.meter!(sttCost(secs))),
     });
+    p.ok?.();
     res.json({ text: r.transcript, languageCode: r.languageCode, ms: r.ms, raw: r.raw });
   }),
 );
@@ -159,6 +185,7 @@ app.post(
     if (!p) return;
     const t = text.slice(0, 2500);
     const audio = await sarvamTts(t, language, Number(pace) || 1, p.key, undefined, p.meter && (() => p.meter!(ttsCost(t.length))));
+    p.ok?.();
     res.type('audio/mpeg').send(audio);
   }),
 );
@@ -189,7 +216,15 @@ app.get(
     const papers = new Map<string, Paper | null>();
     for (const id of new Set(sessions.map((s) => s.paperId))) papers.set(id, await store.getPaper(id).catch(() => null));
     const now = Date.now();
-    res.set('cache-control', 'no-store').json(sessions.map((s) => roomSummary(papers.get(s.paperId) ?? null, s, now)));
+    // one damaged session file must not take the room view down for every candidate
+    const rows = sessions.flatMap((s) => {
+      try {
+        return [roomSummary(papers.get(s.paperId) ?? null, s, now)];
+      } catch {
+        return [];
+      }
+    });
+    res.set('cache-control', 'no-store').json(rows);
   }),
 );
 app.get('/api/sessions', wrap(async (_req, res) => res.json(await store.listSessions())));
@@ -205,25 +240,38 @@ app.put(
   wrap(async (req, res) => {
     const s = req.body as SessionState;
     if (s?.id !== req.params.id) return res.status(400).json({ error: 'id_mismatch' });
-    const stored = await store.getSession(s.id);
-    if (stored && stored.updatedAt > s.updatedAt) return res.json(stored); // older copy: kept out, as saveSession does
-    // Always save the student's answers; note it if the answer record does not continue the stored one.
-    res.json(await store.saveSession(checkContinuation(stored, s, Date.now())));
+    if (!sessionShapeOk(s)) return res.status(400).json({ error: 'invalid', message: 'Not a session.' });
+    const saved = await store.withSession(s.id, async () => {
+      const stored = await store.getSession(s.id);
+      if (stored && stored.updatedAt > s.updatedAt) return stored; // older copy: kept out, as saveSession does
+      // Always save the student's answers; note it if the answer record does not continue the stored one.
+      // The supervisor's review is server-owned: the student's copy never carries or replaces it.
+      const next = checkContinuation(stored, s, Date.now());
+      const { review: _r, ...rest } = next;
+      return store.saveSession(stored?.review ? { ...rest, review: stored.review } : rest);
+    });
+    res.json(saved);
   }),
 );
 app.post(
   '/api/sessions/:id/review',
   wrap(async (req, res) => {
-    const s = await store.getSession(String(req.params.id));
-    if (!s) return res.status(404).json({ error: 'not_found' });
-    const n = req.body?.uncorrectedErrors;
-    s.review = {
-      uncorrectedErrors: Number.isInteger(n) && n >= 0 ? n : undefined,
-      note: typeof req.body?.note === 'string' ? req.body.note.slice(0, 2000) : s.review?.note,
-    };
-    // s is the stored copy, so its answer record and server-owned integrity notes are carried over as they are
-    await store.saveSession({ ...s, updatedAt: Math.max(s.updatedAt + 1, Date.now()) });
-    res.json(s.review);
+    const id = store.safeId(String(req.params.id));
+    const review = await store.withSession(id, async () => {
+      const s = await store.getSession(id);
+      if (!s) return null;
+      const n = req.body?.uncorrectedErrors;
+      s.review = {
+        uncorrectedErrors: Number.isInteger(n) && n >= 0 ? n : undefined,
+        note: typeof req.body?.note === 'string' ? req.body.note.slice(0, 2000) : s.review?.note,
+      };
+      // s is the stored copy, so its answer record and integrity notes are carried over as they are. updatedAt is
+      // the student's clock and is left alone: moving it to the server's clock would make the student's next
+      // save look older and be dropped. (Student saves keep the stored review, so nothing is lost either way.)
+      await store.saveSession(s);
+      return s.review;
+    });
+    return review ? res.json(review) : res.status(404).json({ error: 'not_found' });
   }),
 );
 app.delete(
@@ -271,12 +319,16 @@ app.use((err: Error & { status?: number }, req: Request, res: Response, _next: N
     markExhausted();
     return res.status(503).json({ error: 'creator_exhausted', message: 'The free speech credits for this demo are used up. Add your own Sarvam key on the Speech key page.' });
   }
-  if ((err.status === 401 || err.status === 403) && requestKey(req.headers['x-sarvam-key'])) {
-    return res.status(401).json({ error: 'key_rejected', message: 'Sarvam rejected the key saved in this browser.' });
+  if (err.status === 401 || err.status === 403) {
+    if (requestKey(req.headers['x-sarvam-key'])) return res.status(401).json({ error: 'key_rejected', message: 'Sarvam rejected the key saved in this browser.' });
+    // the server's own key: not a network problem, so say so instead of letting the browser retry forever
+    console.error('[error] Sarvam rejected the server key');
+    return res.status(503).json({ error: 'server_key_rejected', message: 'Sarvam rejected the speech key on this server.' });
   }
   const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
   console.error('[error]', err.message);
-  res.status(status === 403 || status === 401 ? 502 : status).json({ error: 'upstream', message: err.message });
+  // upstream messages are passed on; our own failures (500) are not, so file paths and internals never leave the server
+  res.status(status).json({ error: status === 500 ? 'internal' : 'upstream', message: status === 500 ? 'Something went wrong on the server.' : err.message });
 });
 
 const port = Number(process.env.PORT) || 3000;

@@ -2,7 +2,8 @@ services:
   app:
     build: .
     ports:
-      - "3000:3000"
+      # this computer only: the Speech key page trusts requests that reach the container (see README)
+      - "127.0.0.1:3000:3000"
     env_file:
       - path: .env
         required: false # runs with no .env and no keys
