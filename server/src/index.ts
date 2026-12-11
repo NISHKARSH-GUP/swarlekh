@@ -8,6 +8,7 @@ import * as store from './store';
 import { loadUsage, allowServerKey, recordServerSpend, markExhausted, usageSummary, sttCost, ttsCost, forKey } from './usage';
 import type { Paper, SessionState } from '../../shared/types';
 import { checkContinuation } from '../../shared/audit';
+import { roomSummary, byNewest } from '../../shared/room';
 
 try {
   process.loadEnvFile?.('.env');
@@ -180,6 +181,17 @@ app.post(
   }),
 );
 
+// Exam-room view: a small summary per session (no answers or logs), newest first. Polled by the supervisor's page.
+app.get(
+  '/api/room',
+  wrap(async (_req, res) => {
+    const sessions = (await store.listSessions()).sort(byNewest);
+    const papers = new Map<string, Paper | null>();
+    for (const id of new Set(sessions.map((s) => s.paperId))) papers.set(id, await store.getPaper(id).catch(() => null));
+    const now = Date.now();
+    res.set('cache-control', 'no-store').json(sessions.map((s) => roomSummary(papers.get(s.paperId) ?? null, s, now)));
+  }),
+);
 app.get('/api/sessions', wrap(async (_req, res) => res.json(await store.listSessions())));
 app.get(
   '/api/sessions/:id',
