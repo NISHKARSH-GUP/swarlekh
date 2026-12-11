@@ -196,8 +196,8 @@ function joinLines(lines: string[]): string {
 function splitUpperOptions(line: string): string[] {
   const out: string[] = [];
   let rest = line.trim();
-  let letter = rest.match(/^\(\s*([A-E])\s*\)/)![1];
-  rest = rest.replace(/^\(\s*[A-E]\s*\)\s*/, '');
+  let letter = rest.match(/^\(\s*([A-Ea-e])\s*\)/)![1];
+  rest = rest.replace(/^\(\s*[A-Ea-e]\s*\)\s*/, '');
   for (;;) {
     const next = String.fromCharCode(letter.charCodeAt(0) + 1);
     const m = rest.match(new RegExp(`\\s\\(\\s*${next}\\s*\\)\\s`));
@@ -440,7 +440,11 @@ export function importPaper(pages: string[][]): ImportResult {
   const curUnit = () => (cur && cur.units.length ? cur.units[cur.units.length - 1] : null);
 
   for (let i = start; i < lines.length; i++) {
-    const line = lines[i];
+    // "A) Oxygen" (how options are often typed in Word) is read like "(A) Oxygen"; "a) Oxygen" too, but only under
+    // a stem that asks to choose ("a) Ice floats." under "Give reasons for the following" stays text, as before)
+    const open: Main | null = cur;
+    const lower: boolean = /^[a-e]\)\s/.test(lines[i]) && open !== null && open.units.every((u) => /^[a-e]$/.test(u.label) && !u.subs.length) && asksToChoose(open.stem.join(' ')) && optionLike([lines[i]]);
+    const line: string = /^[A-E]\)\s+\S/.test(lines[i]) || lower ? lines[i].replace(/^([A-Ea-e])\)\s+/, '($1) ') : lines[i];
     const mm = line.match(mainRe);
     const n = mm ? Number(mm[1]) : NaN;
     if (mm && (!cur || n === cur.n + 1 || (n === cur.n && cur.stem.join(' ').length < 25 && cur.units.length === 0))) {
@@ -480,6 +484,15 @@ export function importPaper(pages: string[][]): ImportResult {
       const target = shared ? shared.options : (curUnit()?.options ?? cur.stemOptions);
       target.push(...opts);
       continue;
+    }
+    // "(a) 5 (b) 6 (c) 7 (d) 8" on one line: short options in lower case, not parts to answer
+    const above = curUnit() ? joinLines(curUnit()!.head) : cur.stem.join(' ');
+    if (/^\(\s*a\s*\)\s/.test(line) && /\s\(\s*b\s*\)\s/.test(line) && /\s\(\s*c\s*\)\s/.test(line) && asksToChoose(above)) {
+      const opts = splitUpperOptions(line);
+      if (opts.length >= 3 && optionLike(opts)) {
+        (shared ? shared.options : (curUnit()?.options ?? cur.stemOptions)).push(...opts);
+        continue;
+      }
     }
     if (shared) {
       // continuation of a long shared option
@@ -551,6 +564,12 @@ export function importPaper(pages: string[][]): ImportResult {
     const noOr = m.units.every((u) => !u.orBefore);
     const itemList = stemHasMarks && own.every((x) => x === undefined) && m.units.every((u) => !u.subs.length) && !CHOICE_STEM.test(m.stem.join(' ')) && m.units.every((u) => joinLines([...u.head, ...u.subs.flatMap((x) => x.lines)]).length < 100);
     const marksAtEnd = m.units.length >= 2 && own.slice(0, -1).every((x) => x === undefined) && own[own.length - 1] !== undefined && !stemHasMarks;
+    // a question whose depth-one parts are really options (a)–(d): checked first when the stem asks to choose,
+    // so short options under a stem with its marks ("Which gas…? (1 mark)  (a) Oxygen …") are not merged as a list
+    if (stemHasMarks && asksToChoose(m.stem.join(' ')) && aToD(m.units, icse) && optionLike(m.units.map((u) => joinLines(u.head)))) {
+      m.stemOptions = m.units.map((u) => joinLines(u.head));
+      m.units = [];
+    }
     if (m.units.length && noOptions && noOr && (itemList || marksAtEnd)) {
       m.stem.push(...m.units.map((u) => `(${u.label}) ${[...u.head, ...u.subs.map((x) => `${x.labels.map((y) => `(${y})`).join(' ')} ${x.lines.join(' ')}`)].join(' ')}`));
       m.units = [];
@@ -563,7 +582,7 @@ export function importPaper(pages: string[][]): ImportResult {
       m.units = [];
     }
     // a question whose depth-one parts are really options (a)–(d)
-    if (m.units.length >= 4 && m.units.every((u, k) => u.label === String.fromCharCode(97 + k) && !u.subs.length && joinLines(u.head).length < 160 && !takeMarks(joinLines(u.head), !icse)[0])) {
+    if (aToD(m.units, icse)) {
       m.stemOptions = m.units.map((u) => joinLines(u.head));
       m.units = [];
     }
@@ -639,6 +658,34 @@ export function importPaper(pages: string[][]): ImportResult {
     warnings.push(`The paper says it has ${expected} questions; ${found.length ? `questions 1 to ${found[found.length - 1]} were found` : 'none were found'}. Check for missing questions.`);
   else if (gaps > 0) warnings.push('Some question numbers are missing. Check the questions below against the paper.');
   return result;
+}
+
+/**
+ * A stem that asks the student to pick one answer ("Which gas…?", "Choose the correct option"), so short lettered
+ * lines under it are options. Not one that asks for each item ("the following", "each", "any two").
+ */
+export function asksToChoose(stem: string): boolean {
+  // only the stem's last sentence: "which" inside a passage, or "the questions which follow", is not a choice
+  const bare = stem.trim().replace(/\s*[([]\s*\d+[^)\]]*[)\]]\s*$|\s+\d{1,2}\s*$/, ''); // marks at the end
+  const last = bare.split(/(?<=[.!?:])\s+(?=[A-Z0-9(])/).pop() ?? '';
+  if (CHOICE_STEM.test(last) || /\b(?:each|any\s+(?:two|three|four|five|\d))\b/i.test(last)) return false;
+  // "Which of the following is …?" chooses; "Name / Explain / Answer the following" does not
+  if (/\bthe following\b/i.test(last) && !/\bwhich\s+(?:one\s+)?of\s+the\s+following\b|\bthe following\b[^.]*\?\s*(?:[([][^)\]]*[)\]])?\s*\d{0,2}\s*$/i.test(last)) return false;
+  return /\?\s*(?:[([]\s*\d+[^)\]]*[)\]])?\s*\d{0,2}\s*$/.test(last) || /\b(?:which|choose|select|correct (?:option|answer)|odd one|pick)\b/i.test(last);
+}
+
+/** Lines that read as answers to pick from, not tasks to do: short, no question mark, no instruction or riddle. */
+export function optionLike(items: string[]): boolean {
+  return items.every((o) => {
+    const x = o.replace(/^\(?\s*[A-Ea-e]\s*\)\s*/, '').trim();
+    return x.length > 0 && x.length <= 40 && !/[?.]\s*$/.test(x) &&
+      !/^(?:define|explain|state|describe|write|name|give|list|what|why|how|where|when|who|draw|calculate|find|identify|suggest|mention|i am|i have)\b/i.test(x);
+  });
+}
+
+/** Four or more short depth-one parts labelled (a), (b), (c), (d)… with no marks of their own: options. */
+function aToD(units: Unit[], icse: boolean): boolean {
+  return units.length >= 4 && units.every((u, k) => u.label === String.fromCharCode(97 + k) && !u.subs.length && !u.options.length && joinLines(u.head).length < 160 && !takeMarks(joinLines(u.head), !icse)[0]);
 }
 
 function unitMarks(u: Unit, icse: boolean): number | undefined {

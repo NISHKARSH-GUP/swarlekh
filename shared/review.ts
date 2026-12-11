@@ -2,12 +2,14 @@
 // typed. Each warning names what to look at; none of them blocks saving.
 import type { Question } from './types';
 import { kindOf } from './objective';
+import { asksToChoose, optionLike } from './import';
 
 // A picture is mentioned outright, or a graph, table, chart or map is pointed at ("the graph given below",
 // "the following table"). "A graph is plotted with load on the Y-axis" describes it in words and is not flagged.
 const FIGURE = /\b(?:figure|fig\.|diagram|picture|image|photograph)\b|\b(?:given|shown|following|below|above|adjacent|accompanying)\s+(?:\w+\s+){0,2}(?:graph|table|chart|map)s?\b|\b(?:graph|table|chart|map)s?\s+(?:\w+\s+){0,2}(?:given|shown|below|above|alongside)\b/i;
 
-export function questionWarnings(q: Question): string[] {
+/** `all` and `i` (as from questions.map) let a warning look at the next question. */
+export function questionWarnings(q: Question, i?: number, all?: readonly Question[]): string[] {
   const w: string[] = [];
   const t = q.text.trim();
   if (t.length < 12 || /^\(no text found\)$/.test(t)) w.push('Very little text was found for this question.');
@@ -23,6 +25,24 @@ export function questionWarnings(q: Question): string[] {
   if (kindOf(q) === 'mcq' && partLike >= 2)
     w.push('This was read as multiple choice, but its options look like parts to answer. If so, write each part as its own question, for example 2(a), 2(b), with its marks.');
   if (/\bsection\s+[a-e]\b/i.test(t) && t.length < 80) w.push('This looks like a section heading, not a question.');
+  // "Answer the following:" with the parts below it as their own questions: the heading is not a question
+  const next = i !== undefined ? all?.[i + 1] : undefined;
+  if (kindOf(q) === 'written' && /:\s*$/.test(t) && t.length < 120 && next && /^\(?[a-h]\)/i.test(next.text.trim()))
+    w.push('This looks like a heading for the parts below it, not a question. Put it at the start of the first part and number the parts, for example 1(a), 1(b).');
+  // options run together inside a written question ("Which gas…? (a) Oxygen (b) Carbon dioxide (c) …"): probably
+  // multiple choice. Only when the text asks to choose and the items are short answers, not parts to write about.
+  if (kindOf(q) === 'written') {
+    const at = t.search(/(?:^|\s)\(?[Aa]\)\s/);
+    const stem = at > 0 ? t.slice(0, at) : '';
+    const items = at > 0 ? t.slice(at).split(/\s*\(?[A-Ea-e]\)\s+/).filter(Boolean) : [];
+    const choosing = asksToChoose(stem);
+    const short = items.length >= 3 && optionLike(items);
+    if (choosing && short)
+      w.push('This looks like multiple choice with the options run into the question. If it is, put each option on its own line, A) to D). If these are parts to answer, number them 1(a), 1(b) instead.');
+  }
+  // an option that ends in marks or a heading ("D) Composting PART II (50 Marks)") picked up text from the paper
+  if (kindOf(q) === 'mcq' && (q.options ?? []).some((o) => /[([]\s*\d+\s*(?:marks?|अंक)\s*[)\]]\s*$|\b(?:part|section)\s+(?:[ivx]+|[a-e]|\d+)\b/i.test(o)))
+    w.push('An option ends with marks or a section heading taken from the paper. Remove it from the option.');
   if (t.length > 1500) w.push('This is very long. If it contains several questions, split them.');
   return w;
 }

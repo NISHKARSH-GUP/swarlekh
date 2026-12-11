@@ -36,6 +36,8 @@ export function describeEvent(e: LogEvent): string {
     case 'listen-start': return 'Started listening';
     case 'listen-stop': return 'Stopped listening';
     case 'piece': return d ? `Dictated a piece (${d})` : 'Dictated a piece';
+    case 'answer': return d ? `Answered ${d}` : 'Answered a question';
+    case 'piece-failed': return d ? `A piece could not be written down (${d}); its audio is on the answer sheet` : 'A piece could not be written down; its audio is on the answer sheet';
     case 'command': return d ? `Command: ${d.replace(/_/g, ' ')}` : 'Command';
     case 'command-unmatched': return d ? `Command not understood: “${d.length > 60 ? `${d.slice(0, 59)}…` : d}”` : 'Command not understood';
     case 'edit': return d ? `Edited: ${d.replace(/_/g, ' ')}` : 'Edited';
@@ -85,6 +87,15 @@ export function roomSummary(paper: Paper | null, s: SessionState, now: number): 
     status,
   };
 }
+
+/**
+ * Sessions not submitted and untouched for this long (an hour if never started) are no longer "in the room":
+ * test runs and abandoned sessions from earlier days are listed apart, not as candidates writing now.
+ */
+export const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
+export const NEVER_STARTED_STALE_MS = 60 * 60 * 1000;
+export const isStale = (r: Pick<RoomSummary, 'submitted' | 'startedAt' | 'lastActivityMs'>) =>
+  !r.submitted && r.lastActivityMs > (r.startedAt === null ? NEVER_STARTED_STALE_MS : STALE_AFTER_MS);
 
 /** Newest session first, by when it was created, so rows keep their place while candidates write. */
 export const byNewest = (a: SessionState, b: SessionState) => b.createdAt - a.createdAt;

@@ -58,10 +58,36 @@ const loopbackPeer = (req: Request) => {
   return a === '127.0.0.1' || a === '::1' || (isIP(a) === 4 && a.startsWith('127.'));
 };
 /** The fields every reader of a session relies on (the exam room, the sheet, the benchmark). */
+const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+const str = (v: unknown) => typeof v === 'string';
+/**
+ * A session the pages can show: the top-level fields, and every answer and log entry in the shape the answer sheet
+ * reads (one malformed answer would otherwise blank the supervisor's pages for everyone).
+ */
 function sessionShapeOk(s: SessionState): boolean {
-  const obj = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
-  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
-  return typeof s.paperId === 'string' && obj(s.answers) && obj(s.pieces) && Array.isArray(s.log) && num(s.createdAt) && num(s.updatedAt) && num(s.currentQuestion);
+  if (!obj(s) || !str(s.paperId) || !obj(s.answers) || !obj(s.pieces) || !Array.isArray(s.log)) return false;
+  if (!num(s.createdAt) || !num(s.updatedAt) || !num(s.currentQuestion)) return false;
+  const answerOk = (a: unknown) =>
+    obj(a) && Array.isArray(a.sentences) &&
+    a.sentences.every((x: unknown) => obj(x) && str(x.id) && Array.isArray(x.parts) && x.parts.every((p: unknown) => obj(p) && str(p.text))) &&
+    (a.choice === undefined || str(a.choice)) &&
+    (a.blanks === undefined || (Array.isArray(a.blanks) && a.blanks.every(str)));
+  return (
+    Object.values(s.answers).every(answerOk) &&
+    Object.values(s.pieces).every((p) => obj(p) && str(p.id) && str(p.questionId)) &&
+    s.log.every((e) => obj(e) && num(e.t) && str(e.type))
+  );
+}
+/** A paper the pages can show: a title and numbered questions with text (options and labels as text). */
+function paperShapeOk(p: Paper): boolean {
+  if (!obj(p) || !str(p.id) || !p.id || !str(p.title) || !p.title.trim() || !Array.isArray(p.questions)) return false;
+  return p.questions.every(
+    (q) =>
+      obj(q) && str(q.id) && str(q.text) && num(q.number) && num(q.marks) &&
+      (q.options === undefined || (Array.isArray(q.options) && q.options.every(str))) &&
+      (q.label === undefined || str(q.label)) && (q.choiceGroup === undefined || str(q.choiceGroup)),
+  );
 }
 const wrap = (fn: H) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
 
@@ -190,11 +216,13 @@ app.post(
   }),
 );
 
-app.get('/api/papers', wrap(async (_req, res) => res.json(await store.listPapers())));
+// a paper file the pages could not show (saved before the shape check, or edited by hand) is left out of the list
+app.get('/api/papers', wrap(async (_req, res) => res.json((await store.listPapers()).filter(paperShapeOk))));
 app.get(
   '/api/papers/:id',
   wrap(async (req, res) => {
     const p = await store.getPaper(String(req.params.id));
+    if (p && !paperShapeOk(p)) return res.status(422).json({ error: 'invalid', message: 'This paper file could not be read.' });
     return p ? res.json(p) : res.status(404).json({ error: 'not_found' });
   }),
 );
@@ -202,7 +230,7 @@ app.post(
   '/api/papers',
   wrap(async (req, res) => {
     const p = req.body as Paper;
-    if (!p?.id || !p.title || !Array.isArray(p.questions)) return res.status(400).json({ error: 'invalid' });
+    if (!paperShapeOk(p)) return res.status(400).json({ error: 'invalid', message: 'Not a paper.' });
     await store.savePaper(p);
     res.json(p);
   }),
@@ -212,7 +240,7 @@ app.post(
 app.get(
   '/api/room',
   wrap(async (_req, res) => {
-    const sessions = (await store.listSessions()).sort(byNewest);
+    const sessions = (await store.listSessions()).filter(sessionShapeOk).sort(byNewest);
     const papers = new Map<string, Paper | null>();
     for (const id of new Set(sessions.map((s) => s.paperId))) papers.set(id, await store.getPaper(id).catch(() => null));
     const now = Date.now();
@@ -227,7 +255,8 @@ app.get(
     res.set('cache-control', 'no-store').json(rows);
   }),
 );
-app.get('/api/sessions', wrap(async (_req, res) => res.json(await store.listSessions())));
+// a damaged session file (or one saved before the shape check) is left out rather than breaking the supervisor's page
+app.get('/api/sessions', wrap(async (_req, res) => res.json((await store.listSessions()).filter(sessionShapeOk))));
 app.get(
   '/api/sessions/:id',
   wrap(async (req, res) => {
@@ -325,7 +354,9 @@ app.use((err: Error & { status?: number }, req: Request, res: Response, _next: N
     console.error('[error] Sarvam rejected the server key');
     return res.status(503).json({ error: 'server_key_rejected', message: 'Sarvam rejected the speech key on this server.' });
   }
-  const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
+  // Sarvam's own failures (5xx) go out as 502, so the page treats them as a passing outage (retry), never as a
+  // missing key (503)
+  const status = err.status && err.status >= 400 && err.status < 600 ? (err.status >= 500 ? 502 : err.status) : 500;
   console.error('[error]', err.message);
   // upstream messages are passed on; our own failures (500) are not, so file paths and internals never leave the server
   res.status(status).json({ error: status === 500 ? 'internal' : 'upstream', message: status === 500 ? 'Something went wrong on the server.' : err.message });

@@ -5,7 +5,7 @@ import type { Paper, SessionState, LanguageCode } from '../../../shared/types';
 import { LANGUAGES } from '../../../shared/types';
 import { parseQuestions, questionCarets } from '../../../shared/paper';
 import { summarise, summaryCsv, fmtDuration } from '../../../shared/summary';
-import { roomCounts, type RoomStatus, type RoomSummary } from '../../../shared/room';
+import { isStale, roomCounts, type RoomStatus, type RoomSummary } from '../../../shared/room';
 import { sentenceText, answerWords } from '../../../shared/document';
 import { isAnswered, isObjective, answerText, kindOf, optionLetter } from '../../../shared/objective';
 import { verifyAudit, type AuditResult } from '../../../shared/audit';
@@ -100,21 +100,29 @@ const ago = (ms: number) => {
   const s = Math.floor(ms / 1000);
   if (s < 60) return `${s} s ago`;
   const m = Math.floor(s / 60);
-  return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h} h ${m % 60} min ago` : `${Math.floor(h / 24)} day${h < 48 ? '' : 's'} ago`;
 };
 const timeLeft = (ms: number | null) => (ms === null ? 'Not started' : ms === 0 ? 'None' : fmtDuration(ms));
 const STATUS_LABEL: Record<RoomStatus, string> = { writing: 'Writing', idle: 'Idle', 'time-up': 'Time up', submitted: 'Submitted' };
 const startLabel = (r: RoomSummary) => (r.startedAt === null ? 'Not started yet' : dt(r.startedAt));
-/** In the room table only the time is shown (the room is today); the full date stays in the link's label. */
-const startTime = (r: RoomSummary) => (r.startedAt === null ? 'Not started' : new Date(r.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }));
+/** In the room table only the time is shown for today; an earlier day shows its date too. */
+const startTime = (r: RoomSummary) => {
+  if (r.startedAt === null) return 'Not started';
+  const d = new Date(r.startedAt);
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`;
+};
 
 /** Live exam room. Only the one-line count is a live region; the table is read when the supervisor goes to it. */
 function ExamRoom({ onChange }: { onChange: () => void }) {
   const room = useJson<RoomSummary[]>('/api/room', 3000);
   const rows = room.data ?? [];
-  const live = rows.filter((r) => !r.submitted);
+  const live = rows.filter((r) => !r.submitted && !isStale(r));
+  const older = rows.filter(isStale);
   const done = rows.filter((r) => r.submitted);
-  const counts = room.data ? roomCounts(rows) : '';
+  const counts = room.data ? roomCounts(rows.filter((r) => !isStale(r))) + (older.length ? ` · ${older.length} older, not submitted` : '') : '';
   // the full sessions list below is refetched only when a session appears, goes, or is submitted
   const shape = rows.map((r) => `${r.id}:${r.submitted}`).join(',');
   const first = useRef(true);
@@ -161,6 +169,20 @@ function ExamRoom({ onChange }: { onChange: () => void }) {
             </tbody>
           </table>
         </div>
+      )}
+      {older.length > 0 && (
+        <details className="room-older">
+          <summary>Older sessions, not submitted ({older.length})</summary>
+          <p className="meta">No activity for over 6 hours, or never started and over an hour old.</p>
+          <ul className="room-done">
+            {older.map((r) => (
+              <li key={r.id}>
+                <a href={`/supervisor/session/${r.id}`}>{r.paperTitle}, {r.startedAt === null ? 'never started' : `started ${startLabel(r)}`}</a>
+                <span className="meta"> · last activity {ago(r.lastActivityMs)} · {r.answered} of {r.toAnswer} answered · {r.words} words</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       {done.length > 0 && (
         <>
@@ -272,7 +294,7 @@ function caretTop(ta: HTMLTextAreaElement, offset: number): number {
 }
 
 /** Plays a question exactly as the student will hear it, with the same voice when Sarvam is set up. */
-function useListen() {
+function useListen(language: LanguageCode) {
   const tts = useRef<TtsProvider | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
   useEffect(() => () => tts.current?.stop(), []);
@@ -285,7 +307,8 @@ function useListen() {
     tts.current.stop();
     if (playing === id) return setPlaying(null);
     setPlaying(id);
-    await tts.current.speak(text, 'en-IN', 1);
+    // the same voice rule as the student's page: text in another script is read in the paper's language
+    await tts.current.speak(text, /[^\u0000-\u024F\u2000-\u206F]/.test(text) ? language : 'en-IN', 1);
     setPlaying((p) => (p === id ? null : p));
   };
   return { playing, toggle };
@@ -301,7 +324,7 @@ export function NewPaper() {
   const [note, setNote] = useState<ImportNote | null>(null);
   const [maxMarks, setMaxMarks] = useState<number | undefined>();
   const [copied, setCopied] = useState('');
-  const listen = useListen();
+  const listen = useListen(language);
   const qBox = useRef<HTMLTextAreaElement | null>(null);
   const questions = useMemo(() => parseQuestions(block), [block]);
   const carets = useMemo(() => questionCarets(block), [block]);
@@ -567,9 +590,11 @@ const KIND_NAME = { written: 'written', true_false: 'true or false', mcq: 'multi
 function ObjectiveAnswer({ q, s }: { q: Paper['questions'][number]; s: SessionState }) {
   const a = s.answers[q.id];
   const t = answerText(q, a);
-  // the recording behind the answer: the last accepted piece for this question
+  // the recording behind the answer as it stands (after any undo): kept with the answer; sessions saved before
+  // that was kept fall back to the last accepted piece for this question
   const last = [...(s.pieceOrder ?? [])].reverse().find((pid) => s.pieces[pid]?.questionId === q.id);
-  const audio = last && (s.pieces[last]?.durationMs ?? 0) > 0 ? [last] : [];
+  const behind = kindOf(q) === 'fill_blank' ? (a?.blankPieces ?? (last ? [last] : [])).filter(Boolean) : a?.pieceId ? [a.pieceId] : a?.blankPieces || !last ? [] : [last];
+  const audio = behind.filter((pid) => (s.pieces[pid]?.durationMs ?? 0) > 0);
   return (
     <div className="objective-answer">
       {kindOf(q) === 'mcq' && (
@@ -589,6 +614,29 @@ function ObjectiveAnswer({ q, s }: { q: Paper['questions'][number]; s: SessionSt
         <strong>Answer:</strong> {t ?? <span className="meta">Not answered.</span>}
         {t && <span className="no-print trail"> <AudioTrail sessionId={s.id} pieceIds={audio} /></span>}
       </p>
+    </div>
+  );
+}
+
+/**
+ * Recordings for this question that never became text: recognition refused the clip, or it is still waiting to be
+ * written down (for example when the paper was collected during an outage). The examiner can listen to them.
+ */
+function UnwrittenPieces({ q, s }: { q: Paper['questions'][number]; s: SessionState }) {
+  const used = new Set(s.pieceOrder ?? []);
+  const rows = Object.values(s.pieces).filter((x) => x.questionId === q.id && x.durationMs > 0 && !used.has(x.id) && (x.gaveUp || x.status !== 'done'));
+  if (!rows.length) return null;
+  return (
+    <div className="unwritten">
+      <p><strong>{rows.length === 1 ? 'A recording was' : `${rows.length} recordings were`} not written down</strong> <span className="meta">(listen to {rows.length === 1 ? 'it' : 'them'}):</span></p>
+      <ul>
+        {rows.map((x) => (
+          <li key={x.id}>
+            {x.gaveUp ? 'Speech recognition could not write this down; the student was asked to say it again' : 'Still waiting to be written down; the audio is saved'} · {Math.round(x.durationMs / 1000)} s · recorded {new Date(x.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+            <span className="no-print trail"> <AudioTrail sessionId={s.id} pieceIds={[x.id]} /></span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -614,6 +662,8 @@ export function SessionSheet({ id }: { id: string }) {
   }, [savedErrs]);
 
   if (sess.error) return (<><SupHeader title="Answer sheet" /><main id="main" className="page narrow"><h1>Session not found</h1><p><a href="/supervisor">Back to sessions</a></p></main></>);
+  if (sess.data && paper.error)
+    return (<><SupHeader title="Answer sheet" /><main id="main" className="page narrow"><h1>This session's paper could not be read</h1><p role="alert">The paper “{sess.data.paperId}” is missing or its file is damaged, so the answers cannot be shown against their questions. The session itself is kept. Download it below to read the answers.</p><p><button className="btn" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(sess.data, null, 2)], { type: 'application/json' })); a.download = `swarlekh-${sess.data!.id}.json`; a.click(); }}>Download the session (JSON)</button> <a href="/supervisor">Back to sessions</a></p></main></>);
   if (!sess.data || !paper.data) return <main id="main" className="page narrow" aria-busy="true"><p>Loading…</p></main>;
   const s = sess.data;
   const p = paper.data;
@@ -689,6 +739,7 @@ export function SessionSheet({ id }: { id: string }) {
               <h2 id={`h-${q.id}`}>Question {q.label ?? q.number} <span className="meta">{q.label && q.label !== String(q.number) ? `· said as question ${q.number} ` : ''}· {q.marks} mark{q.marks === 1 ? '' : 's'}{isObjective(q) ? ` · ${KIND_NAME[kindOf(q)]}` : `${q.wordLimit ? ` · limit about ${q.wordLimit} words` : ''} · ${words} words written`}</span></h2>
               {q.choiceGroup && <ChoiceLine q={q} questions={p.questions} s={s} />}
               <p className="question-text">{q.text}</p>
+              <UnwrittenPieces q={q} s={s} />
               {isObjective(q) ? (
                 <ObjectiveAnswer q={q} s={s} />
               ) : !a?.sentences.length ? (

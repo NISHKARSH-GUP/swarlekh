@@ -151,7 +151,11 @@ section + section { margin-top: 48px; }
 .table th { text-align: left; font-weight: 600; font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-muted); border-bottom: 1px solid var(--ink-muted); padding: 8px 12px 8px 0; }
 .table td { border-bottom: 1px solid var(--rule); padding: 12px 12px 12px 0; vertical-align: middle; }
 /* exam room: wide table scrolls sideways on small screens; padding keeps focus rings inside the clip */
-.table-scroll { overflow-x: auto; padding: 4px; margin: 0 -4px; }
+.table-scroll { overflow-x: auto; padding: 4px; margin: 0 -4px; position: relative; /* clips the hidden link text too, so only the table scrolls sideways */ }
+.room-older { margin: 16px 0; }
+.room-older summary { cursor: pointer; font-weight: 600; }
+.unwritten { border-left: 4px solid var(--danger); padding: 4px 12px; margin: 8px 0; }
+.unwritten ul { margin: 4px 0; }
 .room-counts { font: 600 22px var(--font-display); margin: 8px 0 16px; min-height: 1.4em; }
 .num-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .room-id { font-family: var(--font-mono); font-size: 13px; }

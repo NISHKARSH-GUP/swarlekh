@@ -25,9 +25,11 @@ export interface SessionSummary {
 }
 
 export function summarise(paper: Paper, s: SessionState): SessionSummary {
-  const log = s.log;
+  const submitAt = s.log.find((e) => e.type === 'submit')?.t;
+  // activity after submitting is refused (nothing changes), so it is not counted as pieces, commands or corrections
+  const log = submitAt === undefined ? s.log : s.log.filter((e) => e.t <= submitAt);
   const start = s.startedAt ?? log[0]?.t ?? s.createdAt;
-  const end = log.find((e) => e.type === 'submit')?.t ?? log[log.length - 1]?.t ?? start;
+  const end = submitAt ?? log[log.length - 1]?.t ?? start;
   let dictating = 0;
   let openAt: number | null = null;
   for (const e of log) {
@@ -49,7 +51,7 @@ export function summarise(paper: Paper, s: SessionState): SessionSummary {
     editingShare: totalMs ? Math.max(0, totalMs - dictating) / totalMs : 0,
     words,
     wordsPerMinute: totalMs >= 60000 ? Math.round((words / (totalMs / 60000)) * 10) / 10 : null,
-    pieces: log.filter((e) => e.type === 'piece').length,
+    pieces: log.filter((e) => e.type === 'piece' || e.type === 'answer').length,
     commands: log.filter((e) => e.type === 'command').length,
     corrections: log.filter((e) => e.type === 'command' && CORRECTIONS.has(e.detail ?? '')).length,
     unmatchedCommands: log.filter((e) => e.type === 'command-unmatched').length,
@@ -79,7 +81,14 @@ export function summaryCsv(paper: Paper, s: SessionState): string {
     ['feedback_median_ms', m.feedbackMedianMs ?? ''],
     ['feedback_p95_ms', m.feedbackP95Ms ?? ''],
   ];
-  return 'measure,value\n' + rows.map(([k, v]) => `${k},${String(v).includes(',') ? `"${v}"` : v}`).join('\n') + '\n';
+  return 'measure,value\n' + rows.map(([k, v]) => `${k},${csvValue(v)}`).join('\n') + '\n';
+}
+
+/** RFC 4180 quoting (commas, quotes, line breaks), and a leading = + - @ made inert for spreadsheets. */
+export function csvValue(v: string | number): string {
+  let t = String(v);
+  if (typeof v === 'string' && /^[=+\-@]/.test(t)) t = `'${t}`;
+  return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 }
 
 export const fmtDuration = (ms: number) => {
