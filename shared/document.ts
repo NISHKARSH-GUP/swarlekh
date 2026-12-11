@@ -101,7 +101,8 @@ function matchCase(found: string, repl: string): string {
 export function replaceText(answer: Answer, from: string, to: string, inSentence?: number): EditResult {
   const fromClean = from.replace(/[.?!,]+$/, '').trim();
   const toClean = to.replace(/[.?!,]+$/, '').trim();
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(fromClean)}(?![\\p{L}\\p{N}])`, 'giu');
+  // marks count as part of a word: Devanagari vowel signs are marks, so "पौध" must not match inside "पौधा"
+  const re = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${escapeRe(fromClean)}(?![\\p{L}\\p{M}\\p{N}])`, 'giu');
   const hits: { s: number; count: number }[] = [];
   answer.sentences.forEach((s, i) => {
     const c = (sentenceText(s).match(re) ?? []).length;

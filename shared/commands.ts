@@ -48,6 +48,58 @@ const T = (intent: IntentType, ...patterns: string[]): Template[] => patterns.ma
 
 const NAV_VERBS = ['go to', 'change to', 'switch to', 'move to', 'jump to', 'skip to', 'take me to', 'change', 'switch'];
 
+/**
+ * Hindi commands, in the forms Sarvam Saaras (hi-IN) returns them: numbers as digits, "।" at the end, polite
+ * verb forms mapped to one form below (SOUNDALIKES). English commands spoken in a Hindi session come back in
+ * Devanagari ("नेक्स्ट क्वेश्चन") and are mapped to English words by TRANSLIT, so both work. Probed with
+ * Sarvam's Hindi voice on 11 Dec 2026 (DECISIONS #39).
+ */
+const HI_NAV = ['पर जाओ', 'पे जाओ', 'खोलो', 'दिखाओ', 'पढ़ो'];
+const HINDI: Template[] = [
+  ...T('next_question', 'अगला प्रश्न', 'अगला सवाल', 'अगला', 'आगे', 'आगे बढ़ो', 'अगले प्रश्न पर जाओ', 'अगले सवाल पर जाओ'),
+  ...T('prev_question', 'पिछला प्रश्न', 'पिछला सवाल', 'पिछला', 'पीछे', 'पीछे जाओ', 'पिछले प्रश्न पर जाओ', 'पिछले सवाल पर जाओ'),
+  ...T('goto_question', 'प्रश्न {n}', 'सवाल {n}', '{n} प्रश्न', '{n} सवाल', ...HI_NAV.flatMap((v) => [`प्रश्न {n} ${v}`, `सवाल {n} ${v}`, `{n} प्रश्न ${v}`, `{n} सवाल ${v}`])),
+  ...T('repeat_question', 'प्रश्न दोहराओ', 'सवाल दोहराओ', 'प्रश्न फिर से पढ़ो', 'सवाल फिर से पढ़ो', 'प्रश्न पढ़ो', 'सवाल पढ़ो', 'दोहराओ', 'प्रश्न क्या है', 'सवाल क्या है'),
+  ...T('read_answer', 'मेरा उत्तर पढ़ो', 'उत्तर पढ़ो', 'मेरा जवाब पढ़ो', 'जवाब पढ़ो', 'पूरा उत्तर पढ़ो', 'पूरा जवाब पढ़ो', 'सब पढ़ो'),
+  ...T('read_sentence', 'वाक्य {n} पढ़ो', '{n} वाक्य पढ़ो', 'लाइन {n} पढ़ो'),
+  ...T('read_last', 'आखिरी वाक्य पढ़ो', 'अंतिम वाक्य पढ़ो', 'पिछला वाक्य पढ़ो'),
+  ...T('read_from', 'वाक्य {n} से पढ़ो', '{n} वाक्य से पढ़ो'),
+  ...T('read_back', 'वापस पढ़ो', 'दोबारा पढ़ो', 'मैंने क्या कहा', 'जो बोला वो पढ़ो'),
+  ...T('scratch', 'मिटाओ', 'मिटा दो', 'हटाओ', 'हटा दो', 'काटो', 'काट दो', 'इसे मिटाओ', 'इसे हटाओ', 'ये मिटाओ', 'ये हटाओ'),
+  ...T('delete_sentence', 'वाक्य {n} मिटाओ', 'वाक्य {n} हटाओ', 'वाक्य {n} मिटा दो', 'वाक्य {n} हटा दो', '{n} वाक्य मिटाओ', '{n} वाक्य हटाओ'),
+  ...T('delete_last', 'आखिरी वाक्य मिटाओ', 'आखिरी वाक्य हटाओ', 'आखिरी वाक्य मिटा दो', 'आखिरी वाक्य हटा दो', 'अंतिम वाक्य हटाओ', 'अंतिम वाक्य मिटाओ'),
+  ...T('add_after', 'वाक्य {n} के बाद जोड़ो', '{n} वाक्य के बाद जोड़ो', 'वाक्य {n} के बाद लिखो'),
+  ...T('new_paragraph', 'नया अनुच्छेद', 'नया पैरा', 'नया paragraph', 'अगला अनुच्छेद'),
+  ...T('new_point', 'नया बिंदु', 'अगला बिंदु', 'नया point', 'अगला point'),
+  ...T('undo', 'वापस करो', 'पहले जैसा करो', 'पहले जैसा कर दो', 'वापस कर दो'),
+  ...T('redo', 'फिर से करो', 'दोबारा करो', 'वापस लाओ', 'फिर से कर दो'),
+  ...T('time_left', 'कितना समय बचा है', 'कितना समय बचा', 'समय कितना बचा है', 'कितना टाइम बचा है', 'बचा हुआ समय', 'समय'),
+  ...T('word_count', 'कितने शब्द', 'कितने शब्द हुए', 'कितने शब्द हैं', 'शब्द गिनो', 'शब्द संख्या'),
+  ...T('unanswered', 'कौन से प्रश्न बाकी हैं', 'कौन से सवाल बाकी हैं', 'बाकी प्रश्न', 'बाकी सवाल', 'क्या बाकी है'),
+  ...T('submit', 'जमा करो', 'जमा कर दो', 'पेपर जमा करो', 'उत्तर जमा करो'),
+  ...T('confirm', 'हां', 'हां जी', 'हां पक्का', 'पक्का', 'पुष्टि करो'),
+  ...T('cancel', 'नहीं', 'रद्द करो', 'रद्द', 'रहने दो', 'लिखना जारी रखो'),
+  ...T('help', 'मदद', 'सहायता', 'मदद करो', 'मैं क्या बोल सकता हूं', 'मैं क्या बोल सकती हूं', 'क्या बोल सकते हैं'),
+  ...T('stop', 'रुको', 'रुक जाओ', 'बस', 'चुप', 'बंद करो', 'पढ़ना बंद करो'),
+];
+
+/** English command words as Saaras writes them in Devanagari when the clip is sent as Hindi. */
+const TRANSLIT: Record<string, string> = {
+  'नेक्स्ट': 'next', 'नेक्स': 'next', 'क्वेश्चन': 'question', 'क्वेशचन': 'question', 'क्वेस्चन': 'question', 'क्वेश्चंस': 'question',
+  'प्रीवियस': 'previous', 'स्क्रैच': 'scratch', 'दैट': 'that', 'अंडू': 'undo', 'अनडू': 'undo', 'अन्डू': 'undo',
+  'रीडू': 'redo', 'रिडू': 'redo', 'रीड': 'read', 'माय': 'my', 'आंसर': 'answer', 'आन्सर': 'answer', 'डिलीट': 'delete',
+  'सेंटेंस': 'sentence', 'सेन्टेन्स': 'sentence', 'सेंटेन्स': 'sentence', 'लास्ट': 'last', 'रिपीट': 'repeat', 'सबमिट': 'submit',
+  'कन्फर्म': 'confirm', 'कंफर्म': 'confirm', 'कैंसल': 'cancel', 'कैंसिल': 'cancel', 'हेल्प': 'help', 'स्टॉप': 'stop',
+  'पैराग्राफ': 'paragraph', 'न्यू': 'new', 'पॉइंट': 'point', 'पॉइन्ट': 'point', 'प्वाइंट': 'point', 'टाइम': 'time', 'लेफ्ट': 'left',
+  'वर्ड': 'word', 'वर्ड्स': 'words', 'काउंट': 'count', 'स्पेल': 'spell', 'गो': 'go', 'टू': 'to', 'बैक': 'back',
+  'फास्टर': 'faster', 'स्लोअर': 'slower', 'स्पीड': 'speed', 'नॉर्मल': 'normal', 'नंबर': 'number', 'संख्या': 'number',
+};
+
+/** One spelling for Devanagari variants: precomposed or combining nukta, chandrabindu or anusvara. */
+export function fold(word: string): string {
+  return word.normalize('NFC').replace(/़/g, '').replace(/ँ/g, 'ं');
+}
+
 const TEMPLATES: Template[] = [
   // navigation accepts the everyday verbs people use: go, change, switch, move, jump, skip, take me
   ...T('next_question', 'next question', 'next', 'next one', 'move on', 'go forward', ...NAV_VERBS.map((v) => `${v} next question`)),
@@ -76,6 +128,7 @@ const TEMPLATES: Template[] = [
   ...T('cancel', 'cancel', 'no cancel', 'no', 'go back to writing'),
   ...T('help', 'help', 'what can i say', 'commands', 'help me'),
   ...T('stop', 'stop', 'stop reading', 'quiet', 'silence'),
+  ...HINDI,
 ];
 
 /** Words a recogniser commonly swaps for a command word. Maps heard → canonical. */
@@ -97,18 +150,28 @@ const SOUNDALIKES: Record<string, string> = {
   my: 'my', mai: 'my', ma: 'my',
   hell: 'help', helped: 'help', 'help.': 'help',
   spel: 'spell', spells: 'spell', spill: 'spell', spelled: 'spell', spelt: 'spell',
+  // Hindi: polite and plural verb forms map to the familiar form used in the templates (keys are folded)
+  'पढिए': 'पढो', 'पढें': 'पढो', 'पढिये': 'पढो', 'पढना': 'पढो', 'करिए': 'करो', 'कीजिए': 'करो', 'करें': 'करो', 'करिये': 'करो',
+  'मिटाइए': 'मिटाओ', 'मिटाएं': 'मिटाओ', 'मिटाओं': 'मिटाओ', 'हटाइए': 'हटाओ', 'हटाएं': 'हटाओ', 'जाइए': 'जाओ', 'जाएं': 'जाओ', 'चलो': 'जाओ',
+  'दोहराइए': 'दोहराओ', 'दोहराएं': 'दोहराओ', 'दोहराना': 'दोहराओ', 'जोडिए': 'जोडो', 'जोडें': 'जोडो', 'लिखिए': 'लिखो', 'लिखें': 'लिखो',
+  'खोलिए': 'खोलो', 'खोलें': 'खोलो', 'दिखाइए': 'दिखाओ', 'रुकिए': 'रुको', 'रुकें': 'रुको', 'लाइए': 'लाओ', 'लाएं': 'लाओ',
+  'दीजिए': 'दो', 'दें': 'दो', 'गिनिए': 'गिनो', 'बोलिए': 'बोलो', 'बोलें': 'बोलो',
+  'आखरी': 'आखिरी', 'आख़िरी': 'आखिरी', 'अखिरी': 'आखिरी', 'प्रशन': 'प्रश्न', 'परश्न': 'प्रश्न', 'सवालों': 'सवाल', 'उतर': 'उत्तर', 'वाकय': 'वाक्य',
 };
 
 /** Words that may surround a command without changing it. */
-const FILLER = new Set(['please', 'um', 'uh', 'umm', 'okay', 'ok', 'so', 'now', 'can', 'you', 'could', 'kindly', 'swarlekh', 'hey', 'just', 'the', 'a']);
+const FILLER = new Set(['please', 'um', 'uh', 'umm', 'okay', 'ok', 'so', 'now', 'can', 'you', 'could', 'kindly', 'swarlekh', 'hey', 'just', 'the', 'a',
+  'कृपया', 'जरा', 'अब', 'प्लीज', 'जी', 'स्वरलेख', 'अच्छा', 'ठीक', 'है']);
 
 export function normalise(text: string): string[] {
   return text
     .toLowerCase()
     .replace(/[’']/g, '')
-    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, ' ') // keep combining marks: Devanagari vowel signs are marks
     .split(/\s+/)
-    .filter(Boolean);
+    .filter(Boolean)
+    .map(fold)
+    .map((t) => TRANSLIT[t] ?? t);
 }
 
 function levenshtein(a: string, b: string): number {
@@ -142,7 +205,7 @@ interface Attempt {
 }
 
 function tryTemplate(tpl: Template, tokens: string[]): Attempt | null {
-  const pat = tpl.pattern.split(' ');
+  const pat = tpl.pattern.split(' ').map(fold);
   let i = 0;
   let total = 0;
   let n: number | undefined;
@@ -185,6 +248,11 @@ function tryTemplate(tpl: Template, tokens: string[]): Attempt | null {
 }
 
 const REPLACE_RE = /^(?:please\s+)?(?:replace|change|replays|replaced)\s+(.+?)\s+(?:with|by|into|width|wit)\s+(.+?)$/i;
+/** Hindi: "X की जगह Y लिखो" (write Y in place of X) and "X को Y से बदलो" (change X to Y). */
+const REPLACE_HI = [
+  /^(?:कृपया\s+)?(.+?)\s+की\s+जगह\s+(.+?)\s+(?:लिखो|लिख\s+दो|लिखिए|लिखें|करो|कर\s+दो|डालो)$/u,
+  /^(?:कृपया\s+)?(.+?)\s+को\s+(.+?)\s+(?:से|में)\s+(?:बदलो|बदल\s+दो|बदलिए|बदलें)$/u,
+];
 
 /** Thresholds. Destructive actions demand more certainty. */
 export const MIN_CONFIDENCE = 0.75;
@@ -214,7 +282,7 @@ function matchOne(raw: string): MatchResult {
 
   // replace X with Y: keep the user's words verbatim
   const cleaned = heard.replace(/[.?!।"“”]+$/g, '').replace(/^["“]|["”]$/g, '').trim();
-  const rm = cleaned.match(REPLACE_RE);
+  const rm = cleaned.match(REPLACE_RE) ?? REPLACE_HI.map((re) => cleaned.normalize('NFC').match(re)).find(Boolean) ?? null;
   if (rm) {
     const from = rm[1].replace(/^["“'‘]|["”'’]$/g, '').trim();
     const to = rm[2].replace(/^["“'‘]|["”'’]$/g, '').trim();
@@ -274,4 +342,12 @@ export const COMMAND_KEYTERMS: string[] = [
   'cancel',
   'help',
   'what can I say',
+];
+
+/** Key terms for command clips in a Hindi session (sent with language hi-IN). */
+export const COMMAND_KEYTERMS_HI: string[] = [
+  'अगला प्रश्न', 'पिछला प्रश्न', 'प्रश्न', 'सवाल', 'वाक्य', 'पढ़ो', 'मेरा उत्तर पढ़ो', 'आखिरी वाक्य', 'दोहराओ',
+  'मिटा दो', 'हटाओ', 'की जगह', 'लिखो', 'बदलो', 'वापस करो', 'फिर से करो', 'नया अनुच्छेद', 'नया बिंदु', 'के बाद जोड़ो',
+  'कितना समय बचा है', 'कितने शब्द', 'बाकी', 'जमा करो', 'हां', 'नहीं', 'रद्द करो', 'मदद', 'रुको',
+  'redo', 'undo', 'scratch that', 'read my answer', 'read sentence', 'delete sentence', 'next question', 'previous question', 'submit', 'confirm', 'cancel', 'help',
 ];

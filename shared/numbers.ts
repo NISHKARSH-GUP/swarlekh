@@ -20,6 +20,9 @@ const HOMOPHONES: Record<string, number> = {
   // Hindi number words, often returned in Latin script or Devanagari
   ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, saat: 7, aath: 8, nau: 9, das: 10,
   'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पांच': 5, 'पाँच': 5, 'छह': 6, 'सात': 7, 'आठ': 8, 'नौ': 9, 'दस': 10,
+  // Hindi ordinals ("दूसरा वाक्य पढ़ो"), folded spelling (no nukta, anusvara for chandrabindu)
+  'पहला': 1, 'पहले': 1, 'पहली': 1, 'दूसरा': 2, 'दूसरे': 2, 'दूसरी': 2, 'तीसरा': 3, 'तीसरे': 3, 'तीसरी': 3,
+  'चौथा': 4, 'चौथे': 4, 'चौथी': 4, 'पांचवां': 5, 'पांचवें': 5, 'पांचवीं': 5, 'पांचवा': 5, 'छठा': 6, 'छठे': 6, 'सातवां': 7, 'आठवां': 8,
   // "number" sometimes swallowed: "sentence number 2" handled by caller
 };
 
