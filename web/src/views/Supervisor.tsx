@@ -99,6 +99,8 @@ const ago = (ms: number) => {
 const timeLeft = (ms: number | null) => (ms === null ? 'Not started' : ms === 0 ? 'None' : fmtDuration(ms));
 const STATUS_LABEL: Record<RoomStatus, string> = { writing: 'Writing', idle: 'Idle', 'time-up': 'Time up', submitted: 'Submitted' };
 const startLabel = (r: RoomSummary) => (r.startedAt === null ? 'Not started yet' : dt(r.startedAt));
+/** In the room table only the time is shown (the room is today); the full date stays in the link's label. */
+const startTime = (r: RoomSummary) => (r.startedAt === null ? 'Not started' : new Date(r.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }));
 
 /** Live exam room. Only the one-line count is a live region; the table is read when the supervisor goes to it. */
 function ExamRoom({ onChange }: { onChange: () => void }) {
@@ -129,7 +131,7 @@ function ExamRoom({ onChange }: { onChange: () => void }) {
           <table className="table room-table">
             <thead>
               <tr>
-                <th scope="col">Session started</th><th scope="col">Paper</th><th scope="col">Status</th><th scope="col">On question</th>
+                <th scope="col">Started</th><th scope="col">Paper</th><th scope="col">Status</th><th scope="col">On question</th>
                 <th scope="col">Answered</th><th scope="col">Words</th><th scope="col">Time left</th><th scope="col">Last activity</th>
                 <th scope="col">Last event</th><th scope="col">Not understood</th><th scope="col"><span className="sr-only">Open</span></th>
               </tr>
@@ -137,7 +139,7 @@ function ExamRoom({ onChange }: { onChange: () => void }) {
             <tbody>
               {live.map((r) => (
                 <tr key={r.id}>
-                  <td>{startLabel(r)}<span className="meta room-id"> {r.id.slice(-6)}</span></td>
+                  <td className="nowrap">{startTime(r)}<span className="meta room-id"> {r.id.slice(-6)}</span></td>
                   <td>{r.paperTitle}</td>
                   <td><span className={`badge badge-${r.status}`}>{STATUS_LABEL[r.status]}</span></td>
                   <td>{r.questions ? `${r.currentQuestion} of ${r.questions}` : '–'}</td>
@@ -147,7 +149,7 @@ function ExamRoom({ onChange }: { onChange: () => void }) {
                   <td className="num-cell">{ago(r.lastActivityMs)}</td>
                   <td>{r.lastEvent?.text ?? '–'}</td>
                   <td>{r.unmatchedCommands}</td>
-                  <td><a href={`/supervisor/session/${r.id}`}>Open answer sheet<span className="sr-only"> for session started {startLabel(r)}</span></a></td>
+                  <td className="nowrap"><a href={`/supervisor/session/${r.id}`}>Open<span className="sr-only"> answer sheet for the session started {startLabel(r)}</span></a></td>
                 </tr>
               ))}
             </tbody>

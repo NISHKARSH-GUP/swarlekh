@@ -359,3 +359,6 @@ section + section { margin-top: 48px; }
 
 .check { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.9rem; font-size: 0.95rem; cursor: pointer; }
 .check input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+
+.nowrap { white-space: nowrap; }
+.room-table .room-id { display: block; }
