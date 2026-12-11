@@ -65,6 +65,7 @@ The student never needs the screen. Every key also has an on-screen button. Sing
 |---|---|
 | `Space` | Begin (first press), then start or stop listening |
 | Hold `C` | Speak one command, release to send |
+| `←` / `→` | Previous / next question (at the first or last question, Swarlekh says there is no question to move to) |
 | `-` / `=` | Read slower / faster |
 | `X` | Scratch that (delete the last captured piece) |
 | `Esc` | Stop speech immediately |
@@ -78,7 +79,7 @@ Defaults live in [`web/src/config/keys.ts`](web/src/config/keys.ts). Browsers ca
 - **Each piece is saved before it is transcribed.** The audio goes to the browser's storage and the server first, then to recognition. After recognition, the text is cleaned and added to the answer. If the connection drops, the audio waits in a queue and is retried, and nothing is lost.
 - **No speech while listening.** A soft tick marks each captured piece. When listening stops, Swarlekh reads back what was just added. Recognition is paused while Swarlekh speaks, so it never hears itself.
 - **Three distinct sounds** mark listening on, listening off and piece captured.
-- **Cleanup is deterministic and never rephrases.** It collapses immediately repeated words, drops standalone hesitation sounds (um, uh, erm), trims, and splits sentences on `. ? !` and the danda `।`.
+- **Cleanup is deterministic and never rephrases.** It collapses immediately repeated words ("the the"), but keeps a word said twice in Hindi and other Indian languages ("धीरे धीरे") and English "had had" or "very very". It drops standalone hesitation sounds (um, uh, erm), trims, and splits sentences on `. ? !` and the danda `।`, but not at a decimal point ("2.5") or an abbreviation such as "e.g.".
 
 ## Commands
 
@@ -98,7 +99,7 @@ Commands are recognised in English in every session, and also in Hindi when the 
 - **Mishearings are tolerated.** The matcher handles number words, ordinals and homophones such as "to/too" for 2 and "for" for 4, plus near-miss spellings. All of these are checked against what the recogniser actually returned, not against assumed text.
 - **"Replace X with Y" when X occurs more than once** does nothing yet. Swarlekh says how many times X appears and asks which sentence.
 - **After a replace**, Swarlekh reads the changed sentence back, so a misheard new word is caught immediately.
-- **Commands wait for the last words.** A command that changes the answer (including the X key and the on-screen buttons) waits until the words just spoken are written down. If that takes too long (a lost connection), it changes nothing and says so. Reading, moving and time answer at once.
+- **Commands wait for the last words.** A command that changes the answer, or decides where the next words go (new paragraph, new point, blank 2), waits until the words just spoken are written down. This includes the X key and the on-screen buttons. With Sarvam recognition it also includes speech not yet cut into a piece; with the browser's own recognition (no key), words the browser has not returned yet are not included. If that takes too long (a lost connection), it changes nothing and says so. Reading and moving wait up to 3 s for the last words, and a command given while a stop is still landing waits for its summary ("Stopped. You added …") first. Moving while listening stops listening first, which can take up to 15 s more on a slow connection. Stop, speed, time and help answer at once.
 - **After submitting**, nothing can change the answers; Swarlekh says so. Reading still works.
 - **When time is up**, Swarlekh says so at once, stops listening and tells the student how to hand in. Writing is not locked, because the supervisor decides when papers are collected, and the log shows when time ran out.
 

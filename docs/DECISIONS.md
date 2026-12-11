@@ -149,9 +149,9 @@ Each entry: what was decided, and why. Newest at the bottom.
       - **Small raised or lowered text** joins the word it is printed beside: "°C", "JK^-1", "H2O".
       - **Wide gaps** (over 1.5 text heights; word gaps are far smaller even in justified text) become cell breaks.
       The importer then finds tables as runs of rows with three or more short cells. It skips question lines with a label and marks, option lines, and maths. Long first-column labels that wrap above and below their row are put back together. A table with a clear heading row (words over values with numbers) is read by naming each value: "[Table: Substance: Lead, Aluminium. Specific heat capacity (cal/g°C): Lead 0.031, Aluminium 0.21.]". Any other table is read as printed, "Row 1: …, Row 2: …", the way screen readers read tables.
-      - **Measured on the same papers:** 104 tables rebuilt cleanly. The tables marked "[Unreadable table: …]" (279 marks in 72 papers in the current output, two-column runs below included; re-counted on 11 Dec 2026, replacing an earlier split that was counted differently) have rows of different lengths, empty cells or lost symbols; they are mostly two-sided accounting statements and matrices. Each one gets a review warning to rewrite it. Reading out a wrong table with confidence would be worse.
+      - **Measured on the same papers:** 62 tables rebuilt cleanly, in 42 papers. 216 tables are marked "[Unreadable table: …]", in 72 papers (two-column runs below included); 207 of those markers are in the imported text, and the rest were in instructions that are cut before question 1. These are the importer's own counts, re-counted over all 270 papers on 11 Dec 2026; they replace earlier figures (104 and 279) that were counted wrongly. The unreadable tables have rows of different lengths, empty cells or lost symbols; they are mostly two-sided accounting statements and matrices. Each one gets a review warning to rewrite it. Reading out a wrong table with confidence would be worse.
       - **Numbering improved as a side effect:** a question that was lost in a bilingual maths paper now comes through, so all 206 checkable papers have exactly questions 1 to N.
-      - **Two-column tables are marked, not rebuilt.** Before this they were flattened with no warning. In "match the following" the columns are separate lists, so reading them row by row would suggest pairings that are really the answer. Three or more rows of two short cells are therefore kept as "[Unreadable table: Lungs | Pumps blood. …]" with the rewrite warning. They are mostly frequency tables, accounting entries and matrices; they are part of the 279 marks above.
+      - **Two-column tables are marked, not rebuilt.** Before this they were flattened with no warning. In "match the following" the columns are separate lists, so reading them row by row would suggest pairings that are really the answer. Three or more rows of two short cells are therefore kept as "[Unreadable table: Lungs | Pumps blood. …]" with the rewrite warning. They are mostly frequency tables, accounting entries and matrices; they are part of the 216 above.
       - **Still not detected:** tables printed as pictures, and tables in scanned papers. There is no text to find; the AI-prompt route covers them.
       - The AI prompt asks for tables in the same "[Table: …]" form. Some 2024 ICSE fonts print the rupee sign as a backtick, and it is restored as ₹.
     - **Symbols and units spoken in words.** The voice receives the question text as stored. Spoken and transcribed back with the Sarvam voice, "cal/g°C" came out as "cal by GC". `shared/speech-text.ts` now rewrites questions and options for the voice only; the stored and printed text is unchanged, and students' answers never pass through it:
@@ -185,12 +185,12 @@ Board papers print internal choice as "OR" between two questions, and the studen
 
 ## 48. Pre-demo review: fixes (11 Dec 2026)
 
-Before the finals demo, six independent reviews (answer integrity, speech, server and security, supervisor and import, accessibility with a live walk-through, docs against code) each had their findings checked by a second reviewer who tried to refute them. 45 findings survived; all are fixed here, each with a test.
+Before the finals demo, six independent reviews (answer integrity, speech, server and security, supervisor and import, accessibility with a live walk-through, docs against code) each had their findings checked by a second reviewer who tried to refute them. 45 findings survived. 44 were fixed in these commits; the CSV quoting fix was missed and was done in #49. The student-side and import fixes have unit tests (`tests/unit/review-fixes.test.ts` and the speech and choice tests). The server, Docker and accessibility fixes were checked by hand, not by automated tests. A second review (#49) found that some of these fixes were incomplete or caused new problems.
 
 - **Commands act on the right text.**
   - A replace waiting for "which sentence?" is answered only by the very next reply that is not a command. "Go to question 2" now moves instead of replacing in sentence 2, and new dictation drops the waiting replace.
-  - Commands wait for words still being written down before they change anything, whether they come by voice, key or button. X pressed straight after speaking scratches that speech, not the sentence before it.
-  - The wait has a limit. Reading, moving, time and help answer at once. A change waits up to about 15 s and then says "Your last words are still being written down, so nothing was changed." Before this, one piece that never landed (an outage) silenced every later command, submit included.
+  - Commands wait for words still being written down before they change anything, whether they come by voice, key or button. X pressed straight after speaking scratches that speech, not the sentence before it (#49 extends this to speech the voice detector has not cut yet).
+  - The wait has a limit. Stop, speed, time and help answer at once; reading and moving wait up to 3 s, plus any stop still landing (#49, #51). A change waits up to about 15 s and then says "Your last words are still being written down, so nothing was changed." Before this, one piece that never landed (an outage) silenced every later command, submit included.
 - **Nothing changes after submitting.** Keys, commands, typing, the option buttons and the choice button all say "Your paper is submitted, so nothing can be changed now." Reading still works.
 - **No double answers after a reconnect.** The "online" retry skips pieces already being transcribed, and a piece is appended at most once.
 - **Refused clips.** A clip Sarvam rejects as bad input (400, 413, 415, 422) is retried once, then given up, kept for the supervisor, and the student is asked to say it again. If Sarvam rejects the server's own key, the student is told that, not "connection lost".
@@ -212,7 +212,7 @@ Before the finals demo, six independent reviews (answer integrity, speech, serve
 - **Server.**
   - Saves of one session run one at a time with unique temporary files: two saves in the same millisecond could corrupt the file.
   - The supervisor's review no longer moves the session's clock, which could make the student's next save look older and be dropped. Student saves keep the stored review.
-  - Malformed session bodies are refused, and one damaged file no longer takes the exam room down.
+  - Session bodies with malformed top-level fields are refused, and one damaged file no longer takes the exam room down. (This checked only the top level; #49 checks each answer and question.)
   - Server errors no longer return file paths.
   - Compressed clips are metered at least by size.
   - A key marked used up after a 402 is checked again every 10 minutes, and re-saving it clears the mark, so a top-up brings speech back without deleting files.
@@ -220,4 +220,82 @@ Before the finals demo, six independent reviews (answer integrity, speech, serve
   - Local-only folders are kept out of the Docker build context.
 - **Accessibility.** Focus no longer falls to the page after choosing a question, after Cancel on delete, or when the demo ends. The caption bar can no longer cover the focused control at high zoom; it has a height limit and the page's scroll padding follows it. The student view, demo and New paper reflow at 320 px. Slower and Faster name their keys.
 - **Docs.** Corrected: the main screen's limits, the voice model (Bulbul v4 Flash), captions are not a live region, the golden set's scope, the table counts in #46, `SARVAM_CREDITS_START` needed for the estimate and floor, contrast ratios, and what deleting a session removes.
+
+## 49. Second pre-demo review: fixes (11 Dec 2026)
+
+The whole product was reviewed again the same way as #48: six reviews, each finding checked by a second reviewer who tried to refute it. 34 findings survived. 12 were problems caused or left incomplete by the #48 fixes; 22 were older. All are fixed here. The engine, speech, import, summary and room fixes have unit tests in `tests/unit/review2-fixes.test.ts`. The server validation, the page error boundary and the accessibility fixes were checked by hand, in a browser.
+
+- **Commands that decide where the next words go wait for the words before them.** "New paragraph", "new point" and "blank 2" now wait like changes do. Before, the break could land one sentence early, and a fill-in-the-blank answer could go into the wrong blank. Moving between questions and repeating a question wait briefly (up to 3 s), like reading.
+- **Moving while the last words land.** The summary is about the question the student was listening on, not the one moved to. A move or other command given while the stop is landing now waits for its summary to be spoken first (#51). If the student has somehow moved already, the summary is shown in the captions ("Question 1: Stopped. You added: …") rather than spoken over the new question, and any problems held back are spoken after the move's reply, named by question. Before, the student was told "Nothing was added" when words had been added.
+- **A quick tap of C during hold to talk** could leave Swarlekh recording a command that nothing would end; later dictation went into that recording and was lost. Command mode now starts before anything is awaited, and letting go of C waits for the recording to start.
+- **X pressed straight after speaking.** The voice detector waits 0.9 s of silence before it cuts speech into a piece. A command now makes it cut the speech in progress first, so X scratches those words, not the sentence before them. X pressed while Space is held works like C: the words so far become a piece first.
+- **Confirming while listening** stops the microphone before the paper is handed in. Nothing said after submitting is added.
+- **"Add after sentence N"** remembers its place by sentence, not by count, so a scratch or delete in between no longer shifts it. Words that land after the stop has stopped waiting still go to that place.
+- **Replies held back during a command.** Nothing is spoken while C is held (it would be recorded into the command). An objective answer taken meanwhile ("Recorded: option B") is spoken when C is let go, before the command's reply.
+- **The reply to "which sentence?"** takes the number after "sentence" ("for sentence 2" is 2, not 4). A noise piece no longer drops the waiting replace, and if new words do drop it, Swarlekh says so instead of going silent.
+- **Fill in the blanks:** "scratch that" removes the blank answered last, not the highest-numbered one.
+- **Cleanup.** A decimal point ("2.5", "9.8") and abbreviations ("e.g.", "i.e.", "Dr.") no longer end a sentence in the stored answer. Before, "2.5 metres" became two sentences on the sheet. Words said twice in Hindi and other Indian languages ("धीरे धीरे", "बार बार") and English "had had", "that that" and "very very" are kept; a third repeat is still removed.
+- **Dashes read aloud.** The #48 rule dropped "minus" in many maths questions and options ("x² – 5x" was read "x squared, 5x"). A dash is now "minus" whenever both sides look like algebra ("3x – 11", "A² – B²", "1/(1 – x)", "ΔH° – TΔS°"), in front of a number after "=", "(", "{" or a comma, and through chains ("2x² – 3x – 5"). "2024 – 25" is "2024 to 25". Prose dashes are still pauses. On the maths papers, the remaining differences from the old rule are garbled PDF text. (#51 narrows this further.)
+- **Paste format.** A bare "[2]" makes a lettered line a question part only on the first lettered line. Options such as "A) P[1][1]" stay options, and "[1]" after the last option becomes the question's marks. Before, the #48 rule split real multiple-choice questions in 4 of the 270 papers. "(5 marks) (80 words)" in separate brackets is read in either order. "Q.1" and "1(a) Define …" are read as labels.
+- **Uploaded Word and PDF papers.** Options typed "A) …" or "a) …", lower-case options under a stem that shows its marks, and "(a) 5 (b) 6 (c) 7 (d) 8" on one line are read as multiple choice. Before, they were merged into a written question, and number options were taken as marks. On the 270 papers this changed no imported text.
+- **New review warnings:** a heading above parts ("Answer the following:"); options run into a written question; and an option that ends with marks or a section heading.
+- **Answer sheet.**
+  - A recording that was never written down (recognition refused it, or it was still waiting when the paper was collected) is listed under its question, so the examiner can play it. The exam room shows when recognition gives up on a clip.
+  - Play beside an objective answer plays the recording behind that answer, after any undo.
+  - Listen on a new paper uses the paper's language for text in its script.
+  - The CSV export quotes and escapes values properly. This was a #48 finding that was missed.
+  - Commands refused after submitting no longer count as corrections.
+- **Exam room.** An objective answer reads "Answered question 3: Option B: Carbon dioxide", not "Dictated a piece (answer answer)". Sessions that are not submitted and have had no activity for 6 hours (1 hour if never started) are listed separately as older, not in the live table. Start times from an earlier day show the date.
+- **Server.**
+  - Sessions and papers are checked down to each answer and question before they are saved, and malformed ones are left out when listed (papers since #51), so one malformed request can no longer blank the supervisor's pages.
+  - Every page also has an error boundary: if something cannot be shown, the page says so and gives a way back.
+  - A Sarvam outage (5xx) is passed on as 502, and the page treats any 503 that is not about the key as an outage to retry. Before, it told the student the key was not set.
+- **Demo.** Stopping the demo ends listening and any command at once, so the page no longer shows Listening with the pulse playing, and no command reply is spoken after the stop.
+- **Accessibility.**
+  - The caption bar can be reached with the keyboard when it scrolls (Safari).
+  - The option buttons keep focus while listening: they are marked unavailable, not disabled. After Undo, focus moves to the message that says what was undone (at once since #51).
+  - The settings buttons keep focus while the key is being checked.
+  - The supervisor's page no longer scrolls sideways at 200% zoom with a session in the room.
+- **Pre-recorded replies.** The fixed replies added in #48 and here were recorded with `npm run audio:pregen`, so they use the same voice without a live request.
+- **Docs.** Corrected: the table counts in #46 (62 rebuilt, 216 unreadable, in 72 papers); the claim in #48 that every fix had a test; what waits and what answers at once; what cleanup keeps.
+
+
+## 50. Arrow keys move between questions (owner's request, 11 Dec 2026)
+
+The left and right arrow keys go to the previous and next question, the same as saying "previous question" or "next question". At the first question, the left arrow changes nothing, and Swarlekh says "There is no question before this one." At the last question, the right arrow changes nothing, and it says "The question paper ends after this question." Voice commands now give the same two replies. Both are pre-recorded in the Sarvam voice.
+
+- **When the keys are ignored:** before Begin, while Space or C is held (that speech belongs to the question it was started on), and while focus is in a text field or the language list, where the arrows move the cursor or the choice.
+- **While listening:** moving stops listening first and says what was added, the same as the voice command. On a slow connection the stop can wait up to 15 s for the last words before the move.
+- **Other ways in:** the keys are on screen too (Previous question, Next question), and the spoken help mentions them.
+
+## 51. Final review before committing #49 and #50 (11 Dec 2026)
+
+The uncommitted #49 fixes and the #50 arrow keys were reviewed once more in the same way: six reviews, each finding checked by a second reviewer who tried to refute it. 23 findings survived, 16 of them caused by #49 or #50. A follow-up check of those fixes found 7 more problems the fixes themselves caused: dash rules too broad or too narrow, riddles and "Which of the following" questions in the importer, and a sheet stuck on "Loading…" for an unreadable paper. All 30 are fixed here. The engine, speech and import fixes have unit tests in `tests/unit/review2-fixes.test.ts`. The focus fixes and the sheet wording were checked in a browser.
+
+- **A command waits for a stop that is still landing.** This happens when the student presses X straight after saying an option, or presses → straight after letting go of Space or stopping. The stop's summary ("Recorded: option B", "I heard … Nothing was recorded", "Stopped. You added …") is now spoken in full first, then the command acts. Before, X could remove the answer while the last thing spoken was "Recorded: option B", and → cut off or hid question 1's result.
+- **Held back during a command.** A stop summary or a problem that came in while C was held is said before the command's reply. Before, it came after it, on the new question. An answer taken during a C press whose command was not heard is now still confirmed.
+- **"Stop" said while listening** no longer leaves the voice detector paused while the screen says Listening.
+- **Stopping the demo** is silent: nothing already on its way is spoken afterwards.
+- **Dashes.**
+  - "5 – (–3)" keeps both minuses.
+  - Prose and science dashes are pauses again:
+    - bonds and graphs: "C – C bond", "V – I graph", "C – Cl";
+    - formulas and chemistry: "CH3 – NH2", "–OH group", "butan –2–ol";
+    - names: "UK – USA";
+    - match lists: "A – 1, B – 2", "C – 1", "(a) – (iii)", "(क) – (ii)".
+  - A dash between terms is "minus" in a calculation, or when the whole text is one short expression ("7 – 3x", "√3 – 1", "A – B", "x – 6", "d – a").
+  - Number ranges are not minus, even with a unit ("100 – 200", "400 – 700 nm", "pH 6.5 – 7.5"). An amount is a range ("Rs 500 – 600" is "500 to 600"), except in a calculation ("Calculate the loss: ₹ 1200 – 950" is minus).
+  - Modulus bars ("| a | – | b |"), "e–y – e–x" and code ("b – = 2;", "p – –") read correctly.
+- **Importer.**
+  - Lettered lines become options only under a stem whose last sentence asks to choose ("Which gas…?", "Which of the following is…?", "Choose the correct option"), and only when they read as answers: short, with no question mark or full stop, and not an instruction or a riddle line ("I am …"). Not under "Name / Explain / Answer the following", "each" or "any two". "Which" inside a passage does not count.
+  - "Name the following: (a) … (b) … (c) …" on one line, "a) … d)" under "Give reasons for the following", and "Choose any two and explain" are one written question again, as before #49.
+- **Paste format.** "[n]" after the last option is taken as marks only after a space, and only when no other option ends in a bracketed number. "x[1]" stays an option.
+- **Warnings.** "Options run into the question" now fires only when the text asks to choose and the items are short answers. Over the 270 papers it now flags 3 questions, not 832, and it suggests numbering parts 1(a), 1(b) if they are parts.
+- **Focus.** When the focused control disappears, focus moves at once to the question, or to the message after Undo. This covers an option button when → changes the question, and Undo once used. It is not pulled back later.
+- **Answer sheet wording.** Only recordings that recognition gave up on say "the student was asked to say it again". Recordings still waiting say "the audio is saved".
+- **Server.** Malformed paper files are left out of the paper list. Fetching one gives an error that the pages show in words: the answer sheet says the session's paper could not be read and offers the session as a download, and the student page says the paper could not be loaded.
+- **Docs.**
+  - With the browser's own recognition (no key), X cannot include words the browser has not returned yet.
+  - Moving while listening can wait up to 15 s for the stop on a slow connection.
+  - #46 now says that 207 of the 216 unreadable-table markers remain in the imported text.
 
