@@ -111,6 +111,10 @@ Commands are recognised in English in every session, and also in Hindi when the 
 
 Replies other than help are still spoken in English.
 
+## Knowing the microphone is on
+
+While the student's voice is being recorded, whether listening after Space or holding Space, a very quiet sound plays: a soft two-note chord that swells once every four seconds and never goes silent. It stops while Swarlekh speaks, while a command is held, and as soon as recording ends. The level is fixed in the code at about −34 dBFS at its peak, and nothing in the app can raise it. It is a quiet extra for centres whose computers have speakers. The rising and falling tones when listening starts and stops are still there.
+
 ## Noisy rooms: hold to talk
 
 By default Swarlekh listens after Space and cuts pieces at pauses. In a noisy room, tick **Hold Space to talk** on the writing screen. Then it records only while Space is held, with the same half-second pre-roll as commands, so other voices between answers are never picked up and the first word is kept. Letting go sends the clip like any other piece: saved first, then transcribed, then read back. Holds longer than 25 seconds are cut into pieces automatically, without a gap in recording.
