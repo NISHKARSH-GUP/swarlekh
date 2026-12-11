@@ -5,22 +5,72 @@ import type { Paper, SessionState, LanguageCode } from '../../../shared/types';
 import { LANGUAGES } from '../../../shared/types';
 import { parseQuestions } from '../../../shared/paper';
 import { summarise, summaryCsv, fmtDuration } from '../../../shared/summary';
+import { roomCounts, type RoomStatus, type RoomSummary } from '../../../shared/room';
 import { sentenceText, answerWords } from '../../../shared/document';
 import { verifyAudit, type AuditResult } from '../../../shared/audit';
 import { deleteSessionAudio, forgetLocal } from '../engine/persist';
 
-function useJson<T>(url: string | null) {
+/**
+ * Fetch JSON once, or every `pollMs` while `keepPolling(data)` holds. Polling pauses while the tab is hidden
+ * and fetches at once when it is shown again. An unchanged response does not re-render. A failed refresh keeps
+ * the last good data (`stale` is set) instead of replacing the page with an error.
+ */
+function useJson<T>(url: string | null, pollMs = 0, keepPolling: (d: T | null) => boolean = () => true) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
   const [tick, setTick] = useState(0);
+  const last = useRef<string | null>(null);
+  const hasData = useRef(false);
+  const keep = useRef(keepPolling);
+  keep.current = keepPolling;
   useEffect(() => {
     if (!url) return;
-    fetch(url)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
-      .then(setData)
-      .catch((e) => setError(String(e)));
-  }, [url, tick]);
-  return { data, error, reload: () => setTick((t) => t + 1) };
+    let alive = true;
+    let busy = false; // one request at a time, so showing the tab again never starts a second polling loop
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = (d: T | null) => {
+      if (alive && pollMs > 0 && !document.hidden && keep.current(d)) timer = setTimeout(load, pollMs);
+    };
+    const load = () => {
+      clearTimeout(timer);
+      if (busy) return;
+      busy = true;
+      fetch(url, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`${r.status}`))))
+        .then((text) => {
+          if (!alive) return;
+          setStale(false);
+          if (text === last.current) return schedule(JSON.parse(text) as T);
+          last.current = text;
+          hasData.current = true;
+          const d = JSON.parse(text) as T;
+          setData(d);
+          schedule(d);
+        })
+        .catch((e) => {
+          if (!alive) return;
+          if (hasData.current) setStale(true);
+          else setError(String(e));
+          if (hasData.current) schedule(null);
+        })
+        .finally(() => {
+          busy = false;
+        });
+    };
+    const onVisible = () => {
+      if (document.hidden) clearTimeout(timer);
+      else load();
+    };
+    load();
+    if (pollMs > 0) document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [url, tick, pollMs]);
+  return { data, error, stale, reload: () => setTick((t) => t + 1) };
 }
 
 const dt = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -39,6 +89,87 @@ function SupHeader({ title }: { title: string }) {
   );
 }
 
+const ago = (ms: number) => {
+  const s = Math.floor(ms / 1000);
+  if (s < 60) return `${s} s ago`;
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
+};
+const timeLeft = (ms: number | null) => (ms === null ? 'Not started' : ms === 0 ? 'None' : fmtDuration(ms));
+const STATUS_LABEL: Record<RoomStatus, string> = { writing: 'Writing', idle: 'Idle', 'time-up': 'Time up', submitted: 'Submitted' };
+const startLabel = (r: RoomSummary) => (r.startedAt === null ? 'Not started yet' : dt(r.startedAt));
+
+/** Live exam room. Only the one-line count is a live region; the table is read when the supervisor goes to it. */
+function ExamRoom({ onChange }: { onChange: () => void }) {
+  const room = useJson<RoomSummary[]>('/api/room', 3000);
+  const rows = room.data ?? [];
+  const live = rows.filter((r) => !r.submitted);
+  const done = rows.filter((r) => r.submitted);
+  const counts = room.data ? roomCounts(rows) : '';
+  // the full sessions list below is refetched only when a session appears, goes, or is submitted
+  const shape = rows.map((r) => `${r.id}:${r.submitted}`).join(',');
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else onChange();
+  }, [shape]); // onChange is a fresh function each render; only the shape matters
+  return (
+    <section aria-labelledby="room-h" className="room">
+      <div className="section-head">
+        <h2 id="room-h">Exam room (live)</h2>
+        <p className="meta">Updates every 3 seconds while this page is open.</p>
+      </div>
+      <p role="status" aria-live="polite" className="room-counts">{counts}</p>
+      {room.error && <p role="alert">Could not load the exam room.</p>}
+      {room.stale && <p className="meta">Problem: could not reach the server. Showing the last figures; retrying.</p>}
+      {room.data && live.length === 0 && <p>No session is in progress.</p>}
+      {live.length > 0 && (
+        <div className="table-scroll">
+          <table className="table room-table">
+            <thead>
+              <tr>
+                <th scope="col">Session started</th><th scope="col">Paper</th><th scope="col">Status</th><th scope="col">On question</th>
+                <th scope="col">Answered</th><th scope="col">Words</th><th scope="col">Time left</th><th scope="col">Last activity</th>
+                <th scope="col">Last event</th><th scope="col">Not understood</th><th scope="col"><span className="sr-only">Open</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {live.map((r) => (
+                <tr key={r.id}>
+                  <td>{startLabel(r)}<span className="meta room-id"> {r.id.slice(-6)}</span></td>
+                  <td>{r.paperTitle}</td>
+                  <td><span className={`badge badge-${r.status}`}>{STATUS_LABEL[r.status]}</span></td>
+                  <td>{r.questions ? `${r.currentQuestion} of ${r.questions}` : '–'}</td>
+                  <td>{r.questions ? `${r.answered} of ${r.questions}` : '–'}</td>
+                  <td>{r.words}</td>
+                  <td className="num-cell">{timeLeft(r.timeLeftMs)}</td>
+                  <td className="num-cell">{ago(r.lastActivityMs)}</td>
+                  <td>{r.lastEvent?.text ?? '–'}</td>
+                  <td>{r.unmatchedCommands}</td>
+                  <td><a href={`/supervisor/session/${r.id}`}>Open answer sheet<span className="sr-only"> for session started {startLabel(r)}</span></a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {done.length > 0 && (
+        <>
+          <h3>Submitted</h3>
+          <ul className="room-done">
+            {done.map((r) => (
+              <li key={r.id}>
+                <a href={`/supervisor/session/${r.id}`}>{r.paperTitle}, started {startLabel(r)}</a>
+                <span className="meta"> · {r.answered} of {r.questions} answered · {r.words} words</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function SupervisorHome() {
   const papers = useJson<Paper[]>('/api/papers');
   const sessions = useJson<SessionState[]>('/api/sessions');
@@ -49,6 +180,8 @@ export function SupervisorHome() {
       <main id="main" className="page wide">
         <h1>Supervisor</h1>
         <p className="lede">Start a session on a paper, follow it live, and read, hear and export the answers afterwards. There is no login in this prototype.</p>
+
+        <ExamRoom onChange={sessions.reload} />
 
         <section aria-labelledby="papers-h">
           <div className="section-head">
