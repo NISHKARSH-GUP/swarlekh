@@ -12,7 +12,7 @@ import {
 } from '../../../shared/document';
 import { KeyNotSetError, NetworkError, type SttProvider } from '../speech/stt';
 import { nextRate, type TtsProvider } from '../speech/tts';
-import { play } from '../speech/sounds';
+import { play, setRecordingPulse } from '../speech/sounds';
 import type { BrowserLiveStt } from '../speech/browser-stt';
 import { recordChanges, recordSubmit } from '../../../shared/audit';
 import {
@@ -136,6 +136,8 @@ export class Engine {
     return () => this.listeners.delete(fn);
   }
   private emit() {
+    // the quiet recording pulse plays exactly while the student's voice is being recorded (not while Swarlekh speaks)
+    setRecordingPulse(this.state === 'listening');
     this.listeners.forEach((f) => f());
   }
   private now() {
@@ -275,6 +277,7 @@ export class Engine {
     this.ticker ??= setInterval(() => this.tick(), 1000);
   }
   dispose() {
+    setRecordingPulse(false);
     if (this.ticker) clearInterval(this.ticker);
     this.deps.tts.stop();
   }

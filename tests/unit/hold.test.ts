@@ -54,3 +54,27 @@ describe('hold to talk', () => {
     expect(e.holdToTalk).toBe(false);
   });
 });
+
+describe('recording pulse', () => {
+  it('plays exactly while the voice is recorded: on while held or listening, off when Swarlekh speaks or after', async () => {
+    const { recordingPulseOn, RECORDING_PULSE } = await import('../../web/src/speech/sounds');
+    const { e } = make(SAMPLE_PAPER, ['One sentence.']);
+    expect(recordingPulseOn()).toBe(false);
+    await e.holdDown();
+    expect(recordingPulseOn()).toBe(true);
+    await e.holdUp(); // the reply is spoken: no pulse
+    expect(recordingPulseOn()).toBe(false);
+    e.setHoldToTalk(false);
+    await e.startListening();
+    expect(recordingPulseOn()).toBe(true);
+    await e.commandDown(); // holding C is a command, not the answer
+    expect(recordingPulseOn()).toBe(false);
+    await e.commandUp();
+    await e.stopListening();
+    expect(recordingPulseOn()).toBe(false);
+    // the level is fixed: about -34 dBFS at the peak (25% of the -22 dBFS preview), with no setter anywhere
+    const peak = RECORDING_PULSE.gain * RECORDING_PULSE.amps.reduce((a, b) => a + b, 0);
+    expect(20 * Math.log10(peak)).toBeLessThan(-33);
+    expect(RECORDING_PULSE.periodS).toBe(4);
+  });
+});
