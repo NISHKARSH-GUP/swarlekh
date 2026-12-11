@@ -59,4 +59,73 @@ test.describe('@container', () => {
     await expect(page).toHaveURL(/\/supervisor$/);
     expect((await page.request.get(url.replace('/supervisor/session/', '/api/sessions/'))).status()).toBe(404);
   });
+
+  test('supervisor: the exam room updates live, and the answer sheet refreshes without losing typed input', async ({ page, browserName }) => {
+    const stamp = Date.now().toString(36);
+    const title = `Room paper ${stamp}`;
+    const paperId = `room-${stamp}`;
+    await page.request.post('/api/papers', {
+      data: { id: paperId, title, language: 'en-IN', durationMin: 30, extraTimeMin: 10, questions: [
+        { id: 'q1', number: 1, text: 'What is a cell?', marks: 2 },
+        { id: 'q2', number: 2, text: 'Define force.', marks: 3 },
+        { id: 'q3', number: 3, text: 'Name two gases.', marks: 1 },
+      ] },
+    });
+    const now = Date.now();
+    const sid = `sess_room_${stamp}`;
+    const done = `sess_done_${stamp}`;
+    const writing = {
+      id: sid, paperId, pieces: {}, submitted: false, currentQuestion: 0, createdAt: now - 60000, updatedAt: now, startedAt: now - 60000,
+      answers: { q1: { questionId: 'q1', sentences: [{ id: 'a', parts: [{ pieceId: null, text: 'A cell is the unit of life.' }] }] } },
+      log: [{ t: now - 5000, type: 'command', detail: 'read_sentence' }],
+    };
+    await page.request.put(`/api/sessions/${sid}`, { data: writing });
+    await page.request.put(`/api/sessions/${done}`, {
+      data: { id: done, paperId, pieces: {}, answers: {}, submitted: true, currentQuestion: 0, createdAt: now - 120000, updatedAt: now, startedAt: now - 120000, log: [{ t: now - 1000, type: 'submit' }] },
+    });
+
+    await page.goto('/supervisor');
+    const room = page.getByRole('region', { name: 'Exam room (live)' });
+    const row = room.getByRole('row').filter({ hasText: title });
+    await expect(row).toContainText('Writing');
+    await expect(row).toContainText('1 of 3'); // on question 1, and 1 of 3 answered
+    await expect(row).toContainText('Command: read sentence');
+    await expect(row).toContainText(/\d+ min \d+ s/); // time left, from 40 minutes in all
+    await expect(room.getByRole('listitem').filter({ hasText: title })).toContainText('0 of 3 answered');
+    // the count line is the only live region in the room, and the table is not inside it
+    const counts = room.getByRole('status');
+    await expect(counts).toHaveCount(1);
+    await expect(counts).toContainText(/\d+ writing/);
+    await expect(counts).toContainText(/\d+ submitted/);
+    await expect(counts.getByRole('table')).toHaveCount(0);
+    if (!axeCrashesHere(browserName)) {
+      await settled(page);
+      const axe = await new AxeBuilder({ page }).analyze();
+      expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    }
+
+    // the candidate moves on: the row follows within one poll (every 3 s), without a reload
+    const later = Date.now();
+    await page.request.put(`/api/sessions/${sid}`, {
+      data: { ...writing, currentQuestion: 2, updatedAt: later, log: [...writing.log, { t: later, type: 'nav', detail: '3' }] },
+    });
+    await expect(row).toContainText('Moved to question 3', { timeout: 8000 });
+    await expect(row).toContainText('3 of 3');
+
+    // the open answer sheet refreshes every 5 s and keeps what the supervisor is typing, and its focus
+    await row.getByRole('link', { name: /Open answer sheet/ }).click();
+    await expect(page.getByText('A cell is the unit of life.')).toBeVisible();
+    const field = page.getByLabel(/Uncorrected errors/);
+    await field.fill('4');
+    await page.request.put(`/api/sessions/${sid}`, {
+      data: { ...writing, currentQuestion: 2, updatedAt: Date.now() + 1, answers: { ...writing.answers,
+        q3: { questionId: 'q3', sentences: [{ id: 'b', parts: [{ pieceId: null, text: 'Oxygen and nitrogen.' }] }] } } },
+    });
+    await expect(page.getByText('Oxygen and nitrogen.')).toBeVisible({ timeout: 10000 });
+    await expect(field).toHaveValue('4');
+    await expect(field).toBeFocused();
+
+    await page.request.delete(`/api/sessions/${sid}`);
+    await page.request.delete(`/api/sessions/${done}`);
+  });
 });
