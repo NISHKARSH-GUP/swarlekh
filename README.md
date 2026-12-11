@@ -80,7 +80,7 @@ Defaults live in [`web/src/config/keys.ts`](web/src/config/keys.ts). Browsers ca
 
 ## Commands
 
-Commands are recognised in English, whatever the answer language. Unclear input is never guessed. Swarlekh says what it heard, does nothing, and offers help. Destructive commands need a closer match than other commands. Each one says what was removed, and undo always works (100 steps).
+Commands are recognised in English in every session, and also in Hindi when the answer language is Hindi. Unclear input is never guessed. Swarlekh says what it heard, does nothing, and offers help. Destructive commands need a closer match than other commands. Each one says what was removed, and undo always works (100 steps).
 
 | Group | Say |
 |---|---|
@@ -95,6 +95,19 @@ Commands are recognised in English, whatever the answer language. Unclear input 
 - **"Replace X with Y" when X occurs more than once** does nothing yet. Swarlekh says how many times X appears and asks which sentence.
 - **After a replace**, Swarlekh reads the changed sentence back, so a misheard new word is caught immediately.
 
+**In Hindi** (when the answer language is Hindi; English commands keep working):
+
+| Group | Say |
+|---|---|
+| Navigate | अगला प्रश्न · पिछला प्रश्न · प्रश्न 3 पर जाओ · प्रश्न दोहराओ |
+| Review | मेरा उत्तर पढ़ो · वाक्य 2 पढ़ो (or दूसरा वाक्य पढ़ो) · आखिरी वाक्य पढ़ो · वाक्य 2 से पढ़ो |
+| Edit | मिटा दो · वाक्य 2 हटाओ · आखिरी वाक्य हटाओ · *X* की जगह *Y* लिखो · वाक्य 2 के बाद जोड़ो · नया अनुच्छेद · नया बिंदु · वापस करो (undo) · फिर से करो (redo) |
+| Status | कितना समय बचा है · कितने शब्द · कौन से सवाल बाकी हैं |
+| Finish | जमा करो, then हां or नहीं |
+| Help | मदद (the list is read in Hindi) |
+
+Replies other than help are still spoken in English.
+
 ## Languages
 
 The dropdown lists the 11 languages that have both Sarvam recognition and a Sarvam voice.
@@ -104,7 +117,7 @@ The dropdown lists the 11 languages that have both Sarvam recognition and a Sarv
 | English, Hindi | Tested |
 | Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu | Available, not yet tested |
 
-Sentence-level commands work in every language. Word-level commands (replace, spell) work in English answers only for now, and the help says so. A Hindi command set is not built yet.
+Sentence-level commands work in every language. Replace works in English and Hindi answers; spell works in English answers only, and the help says so.
 
 ## Supervisor
 
@@ -150,7 +163,7 @@ npm run golden:report
 
 - Voice input needs a Sarvam key and an internet connection. Offline speech models are out of scope.
 - So far, testing has used one speaker.
-- Commands are English-only. Replace and spell work in English answers only.
+- Commands work in English, and in Hindi in Hindi sessions; other languages use the English commands. Replies are spoken in English except the Hindi help. Hindi commands were checked with Sarvam's synthetic voices (DECISIONS #39), not yet with Hindi-speaking students.
 - The browser speech-recognition fallback is checked by behaviour, but it has not been tried in a browser where it actually works.
 - There is no login and no proctoring, and no support for maths or diagrams.
 
