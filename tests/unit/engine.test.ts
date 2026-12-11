@@ -1,7 +1,7 @@
 // Engine behaviour without a browser: mock recognition, silent speech, nothing persisted.
 import { describe, it, expect } from 'vitest';
 import { Engine, type CaptureLike } from '../../web/src/engine/engine';
-import { MockStt } from '../../web/src/speech/stt';
+import { MockStt, type SttProvider } from '../../web/src/speech/stt';
 import { SilentTts } from '../../web/src/speech/tts';
 import { ServerSync } from '../../web/src/engine/persist';
 import { SAMPLE_PAPER } from '../../shared/sample-paper';
@@ -106,6 +106,51 @@ describe('engine', () => {
     expect(texts(e)).toEqual(['First piece.', 'Second piece.']);
     await e.runCommandText('put it back');
     expect(texts(e)).toEqual(['First piece.']);
+  });
+
+  it('Hindi session: commands are sent as Hindi with Hindi key terms, and Hindi commands edit the answer', async () => {
+    const seen: { language: string; keyterms: string[] }[] = [];
+    const mock = new MockStt(['वाक्य 1 हटाओ।']);
+    const stt: SttProvider = { name: 'mock', transcribe: async (_b, req) => (seen.push(req), mock.transcribe()) };
+    const capture: CaptureLike = {
+      startDictation: async () => {}, stopDictation: async () => {}, pauseVad: async () => {}, resumeVad: async () => {},
+      startCommand: async () => {}, stopCommand: async () => new Blob(['x']),
+    };
+    const e = new Engine({
+      paper: SAMPLE_PAPER,
+      session: { id: 'hi', paperId: SAMPLE_PAPER.id, createdAt: 0, updatedAt: 0, currentQuestion: 0, answers: {}, pieces: {}, log: [], submitted: false, language: 'hi-IN' },
+      stt, tts: new SilentTts(0), capture, sync: new ServerSync(false), ephemeral: true,
+    });
+    await e.dictateText('पौधा धूप में बढ़ता है। पत्तियां हरी होती हैं।');
+    await e.commandDown();
+    await e.commandUp();
+    expect(seen[0].language).toBe('hi-IN');
+    expect(seen[0].keyterms).toContain('वाक्य');
+    expect(texts(e)).toEqual(['पत्तियां हरी होती हैं।']);
+    await e.runCommandText('वापस करो।');
+    expect(texts(e).length).toBe(2);
+    await e.runCommandText('पत्तियां की जगह पत्ते लिखो।');
+    expect(texts(e)[1]).toBe('पत्ते हरी होती हैं।');
+    await e.runCommandText('मदद।');
+    expect(said(e)).toMatch(/^आप ये बोल सकते हैं/);
+  });
+
+  it('English session still sends commands as English', async () => {
+    const seen: string[] = [];
+    const mock = new MockStt(['Help.']);
+    const stt: SttProvider = { name: 'mock', transcribe: async (_b, req) => (seen.push(req.language), mock.transcribe()) };
+    const capture: CaptureLike = {
+      startDictation: async () => {}, stopDictation: async () => {}, pauseVad: async () => {}, resumeVad: async () => {},
+      startCommand: async () => {}, stopCommand: async () => new Blob(['x']),
+    };
+    const e = new Engine({
+      paper: SAMPLE_PAPER,
+      session: { id: 'en', paperId: SAMPLE_PAPER.id, createdAt: 0, updatedAt: 0, currentQuestion: 0, answers: {}, pieces: {}, log: [], submitted: false },
+      stt, tts: new SilentTts(0), capture, sync: new ServerSync(false), ephemeral: true,
+    });
+    await e.commandDown();
+    await e.commandUp();
+    expect(seen).toEqual(['en-IN']);
   });
 
   it('submit speaks a summary and waits for confirm', async () => {

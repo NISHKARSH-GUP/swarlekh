@@ -2,10 +2,10 @@
 // so tests and the scripted demo can drive it directly.
 import type { Answer, LanguageCode, Paper, Piece, SessionState } from '../../../shared/types';
 import { cleanText, wordCount } from '../../../shared/cleanup';
-import { matchCommand, COMMAND_KEYTERMS, normalise, type Intent } from '../../../shared/commands';
+import { matchCommand, COMMAND_KEYTERMS, COMMAND_KEYTERMS_HI, normalise, type Intent } from '../../../shared/commands';
 import { readNumber } from '../../../shared/numbers';
 import { questionKeyterms } from '../../../shared/keyterms';
-import { HELP_SHORT, HELP_FULL } from '../../../shared/phrases';
+import { HELP_SHORT, HELP_FULL, HELP_HI } from '../../../shared/phrases';
 export { HELP_FULL };
 import {
   appendPiece, removePiece, deleteSentence, replaceText, sentenceText, answerWords, noSuchSentence, newId, History,
@@ -522,7 +522,9 @@ export class Engine {
     }
     let text = '';
     try {
-      const r = await this.deps.stt.transcribe(clip, { kind: 'command', language: 'en-IN', keyterms: COMMAND_KEYTERMS, seconds: (performance.now() - this.commandDownAt) / 1000 });
+      // Hindi sessions send commands as Hindi: Hindi and English commands both come back usable (DECISIONS #39)
+      const hi = this.language === 'hi-IN';
+      const r = await this.deps.stt.transcribe(clip, { kind: 'command', language: hi ? 'hi-IN' : 'en-IN', keyterms: hi ? COMMAND_KEYTERMS_HI : COMMAND_KEYTERMS, seconds: (performance.now() - this.commandDownAt) / 1000 });
       text = r.text;
     } catch (e) {
       this.inCommand = false;
@@ -552,7 +554,7 @@ export class Engine {
 
     if (this.pendingReplace) {
       const tokens = normalise(heard);
-      if (tokens.some((t) => t === 'cancel' || t === 'no')) {
+      if (tokens.some((t) => t === 'cancel' || t === 'no' || t === 'नहीं' || t === 'रद्द')) {
         this.pendingReplace = null;
         return this.feedback(heard, 'Cancelled. Nothing changed.', false);
       }
@@ -606,6 +608,10 @@ export class Engine {
   private wordLevelAllowed() {
     return this.language === 'en-IN';
   }
+  /** Replace matches whole words, which works for Latin and Devanagari script (tested in English and Hindi). */
+  private replaceAllowed() {
+    return this.language === 'en-IN' || this.language === 'hi-IN';
+  }
 
   async execute(intent: Intent, heard: string = intent.type) {
     const a = this.answer;
@@ -634,7 +640,7 @@ export class Engine {
           ? this.edit(heard, 'delete', () => deleteSentence(a, S.length))
           : this.feedback(heard, 'The answer is empty.', false);
       case 'replace': {
-        if (!this.wordLevelAllowed()) return this.feedback(heard, 'Replace works in English answers only for now.', false);
+        if (!this.replaceAllowed()) return this.feedback(heard, 'Replace works in English and Hindi answers only for now.', false);
         const r = replaceText(a, intent.from, intent.to);
         if (r.needsChoice) this.pendingReplace = { from: intent.from, to: intent.to };
         return this.edit(heard, 'replace', () => withReadBack(r));
@@ -736,7 +742,7 @@ export class Engine {
         if (this.pendingSubmit) this.pendingSubmit = false;
         return this.feedback(heard, 'Cancelled.', false);
       case 'help':
-        return this.feedback(heard, heard.toLowerCase().includes('what') ? HELP_FULL.join(' ') : HELP_SHORT, false);
+        return this.feedback(heard, /[\u0900-\u097F]/.test(heard) ? HELP_HI : heard.toLowerCase().includes('what') ? HELP_FULL.join(' ') : HELP_SHORT, false);
       case 'stop':
         this.stopSpeech();
         return;

@@ -6,7 +6,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { sarvamTts, TTS_VOICE_ID } from '../server/src/sarvam';
-import { HELP_SHORT, HELP_FULL, TIMER_PHRASES } from '../shared/phrases';
+import { HELP_SHORT, HELP_FULL, HELP_HI, TIMER_PHRASES } from '../shared/phrases';
 
 try {
   process.loadEnvFile?.('.env');
@@ -28,7 +28,7 @@ async function fixedStrings(): Promise<string[]> {
 }
 
 // the voice is part of the file name, so changing the voice regenerates every phrase
-const id = (text: string) => createHash('sha1').update(`${TTS_VOICE_ID}|en-IN|${text}`).digest('hex').slice(0, 12);
+const id = (text: string, lang = 'en-IN') => createHash('sha1').update(`${TTS_VOICE_ID}|${lang}|${text}`).digest('hex').slice(0, 12);
 
 const phrases = await fixedStrings();
 await fs.mkdir(OUT, { recursive: true });
@@ -43,6 +43,18 @@ for (const text of phrases) {
     process.stdout.write('.');
   }
   manifest[text] = file;
+}
+// Hindi help, in the Hindi voice; keyed like PrerecordedTts expects for non-English text ("hi-IN|…")
+for (const [lang, text] of [['hi-IN', HELP_HI]] as const) {
+  const file = `${id(text, lang)}.mp3`;
+  const dest = path.join(OUT, file);
+  try {
+    await fs.access(dest);
+  } catch {
+    await fs.writeFile(dest, await sarvamTts(text, lang, 1));
+    process.stdout.write('.');
+  }
+  manifest[`${lang}|${text}`] = file;
 }
 await fs.writeFile(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 1) + '\n');
 // drop files from an earlier voice

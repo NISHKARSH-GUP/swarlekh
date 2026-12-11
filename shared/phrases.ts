@@ -11,8 +11,16 @@ export const HELP_FULL = [
   'Edit: scratch that, delete sentence 2, delete the last sentence, replace one word with another, add after sentence 2, new paragraph, new point, undo, and put it back (redo).',
   'Status: time left, word count, which questions are unanswered.',
   'Finish: submit, then confirm or cancel.',
-  'Replace and spell work in English answers only for now.',
+  'Replace works in English and Hindi answers. Spell works in English answers only for now.',
 ];
+
+/** Spoken when help is asked for in Hindi. English commands work in a Hindi session too. */
+export const HELP_HI =
+  'आप ये बोल सकते हैं: अगला प्रश्न, पिछला प्रश्न, प्रश्न 2 पर जाओ, प्रश्न दोहराओ। ' +
+  'मेरा उत्तर पढ़ो, वाक्य 2 पढ़ो, आखिरी वाक्य पढ़ो। ' +
+  'मिटा दो, वाक्य 2 हटाओ, एक शब्द की जगह दूसरा शब्द लिखो, वापस करो, फिर से करो। ' +
+  'नया अनुच्छेद, नया बिंदु। कितना समय बचा है, कितने शब्द, कौन से सवाल बाकी हैं। ' +
+  'आखिर में जमा करो, फिर हां या नहीं। अंग्रेज़ी कमांड भी चलती हैं।';
 
 /** Timer announcements (spoken exactly like this). */
 export const TIMER_PHRASES = ['Half the time is left.', '10 minutes left.', '5 minutes left.', '1 minute left.'];
