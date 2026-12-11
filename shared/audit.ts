@@ -76,9 +76,15 @@ export function sha256(text: string): string {
 // ---------- digests and entries ----------
 export const GENESIS = 'swarlekh-answer-record-v1';
 
-/** Canonical form: each sentence's text with its paragraph and point flags, in order. */
-const canonicalAnswer = (a: Answer | undefined): string =>
-  JSON.stringify((a?.sentences ?? []).map((s) => [sentenceText(s), s.paragraphBreak ? 1 : 0, s.point ? 1 : 0]));
+/**
+ * Canonical form: each sentence's text with its paragraph and point flags, in order; then, only when present,
+ * the objective answer (choice, and the words in each blank), so written answers keep their earlier digests.
+ */
+const canonicalAnswer = (a: Answer | undefined): string => {
+  const sentences = (a?.sentences ?? []).map((s) => [sentenceText(s), s.paragraphBreak ? 1 : 0, s.point ? 1 : 0]);
+  if (!a?.choice && !a?.blanks?.length) return JSON.stringify(sentences);
+  return JSON.stringify({ sentences, choice: a.choice ?? null, blanks: a.blanks ?? [] });
+};
 
 /** Digest of an empty or missing answer. */
 export const EMPTY_DIGEST = sha256(canonicalAnswer(undefined));

@@ -6,6 +6,10 @@ export interface Question {
   text: string;
   marks: number;
   wordLimit?: number;
+  /** Written by default. Objective kinds change how the question is read and how answers are taken (shared/objective.ts). */
+  kind?: 'written' | 'true_false' | 'mcq' | 'fill_blank';
+  /** Multiple choice: the options, in order (A, B, C, …). */
+  options?: string[];
 }
 
 export interface Paper {
@@ -43,6 +47,10 @@ export interface Sentence {
 export interface Answer {
   questionId: string;
   sentences: Sentence[];
+  /** True or false: 'true' | 'false'. Multiple choice: the option letter, 'A', 'B', … */
+  choice?: string;
+  /** Fill in the blank: the words for each blank, in order. */
+  blanks?: string[];
 }
 
 export type LanguageCode =
