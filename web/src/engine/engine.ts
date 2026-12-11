@@ -163,7 +163,7 @@ export class Engine {
   /** Persist after every change: locally at once, to the server debounced. */
   private commit() {
     this.session.updatedAt = this.now();
-    // answer record: one entry per answer that changed, named after what caused it (DECISIONS #39)
+    // answer record: one entry per answer that changed, named after what caused it (DECISIONS #40)
     recordChanges(this.session, this.paper, this.session.log[this.session.log.length - 1]?.type ?? 'change', this.session.updatedAt);
     if (!this.deps.ephemeral) saveLocal({ session: this.session, history: this.history.toJSON() });
     this.deps.sync.scheduleSession(this.session);

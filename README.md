@@ -126,6 +126,7 @@ There is no login in this prototype. Anyone who can reach the server can open `/
 - create a paper (title, language, duration, extra time, and questions with marks and word limits), including from a pasted block with one question per line
 - start sessions and list them
 - open the answer sheet, which has a print stylesheet for saving as PDF
+- see on the sheet whether the answer record is intact: every change to every answer is chained by SHA-256, and the sheet prints a verification code, or lists each problem in plain words (tamper-evident, not tamper-proof; see DECISIONS #40)
 - play the recording behind any sentence
 - read the session log: time spent dictating versus reviewing and editing, corrections, words per minute and feedback times
 - record uncorrected errors after reading the sheet

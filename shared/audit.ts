@@ -1,4 +1,4 @@
-// Tamper-evident answer record: a hash chain over every change to every answer (DECISIONS #39).
+// Tamper-evident answer record: a hash chain over every change to every answer (DECISIONS #40).
 // Pure and synchronous, so the browser, the server and the tests compute exactly the same hashes.
 // Tamper-evident, not tamper-proof: anyone holding the session file and this code can build a new,
 // consistent chain. What makes a later edit visible is the server refusing to accept a chain that does
