@@ -13,6 +13,7 @@ export function questionWarnings(q: Question): string[] {
   if (t.length < 12 || /^\(no text found\)$/.test(t)) w.push('Very little text was found for this question.');
   if (t.includes('□') || (q.options ?? []).some((o) => o.includes('□'))) w.push('Some symbols could not be read (shown as □). Write them in words.');
   // "Draw a ray diagram" asks for a drawing; it does not point at one
+  if (/\[unreadable table:/i.test(t)) w.push('A table here could not be read reliably. Rewrite it from the paper as [Table: …], row by row.');
   const described = /\[\s*(?:figure|fig\.|diagram|table|graph|chart|picture|map|image|photograph)\s*:/i.test(t);
   if (!described && FIGURE.test(t.replace(/\bdraw\w*\s+(?:\w+\s+){0,3}(?:diagram|figure|graph|picture)s?\b/gi, ''))) w.push('Mentions a figure, table or picture the student cannot see. Describe it in words in the question, for example [Figure: …].');
   if (kindOf(q) === 'mcq' && (q.options?.length ?? 0) < 3) w.push(`Only ${q.options?.length ?? 0} options were found.`);

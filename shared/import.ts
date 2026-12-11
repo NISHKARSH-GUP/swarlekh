@@ -210,7 +210,109 @@ export function cleanLines(pages: string[][]): string[] {
     .flat()
     .filter((l) => !foreign(l))
     .map((l) => l.replace(/[\uE000-\uF8FF]/g, '\u25A1').trim()) // private-use glyphs (lost symbols) become a box
+    .map((l) => l.replace(/`\s?(?=\d)/g, '\u20B9')) // some papers' fonts print the rupee sign as a backtick
     .filter((l) => l && !repeated.has(maskDigits(l)) && !FOOTER_RES.some((r) => r.test(l)));
+}
+
+// ---------- tables ----------
+
+const startsQuestion = (l: string) => /^(?:\(?\s*[a-zA-Z]{1,5}\s*\)|\d{1,2}\s*[.)]|q\.?\s*\d+|question\s+\d+)(?:\s|$)/i.test(l);
+const cellsOf = (l: string) => l.split('\t').map((c) => c.trim());
+/** A table row: three or more cells, and not a line of options "(A) …	(B) …" or of maths. */
+function isTableRow(l: string): boolean {
+  const c = cellsOf(l);
+  if (c.length < 3) return false;
+  // question lines with a label in the margin and marks at the right are not tables; table cells are short
+  if (startsQuestion(c[0])) return false;
+  if (c.some((x) => x.includes('\u25A1'))) return false; // unreadable maths, not a table
+  if (c.some((x) => x.length > 40)) return false;
+  if (c.slice(1).some((x) => /^\(?\s*[A-Ea-e]\s*[).]/.test(x))) return false;
+  return true;
+}
+const loose = (l: string) => !l.includes('\t') && l.length <= 40 && !l.includes('\u25A1') && !/^(?:\(?\s*[a-z]{1,4}\s*\)|\d{1,2}\s*[.)]|question\s+\d)/i.test(l);
+
+/**
+ * Tables come out of a PDF as rows of cells (tabs, from shared/pdf-lines.ts), with long first-column labels
+ * wrapped onto lines of their own. Each table becomes one line a student can follow by ear:
+ * "[Table: Substance: Lead, Aluminium. Specific heat capacity: Lead 0.031, Aluminium 0.21.]"
+ */
+export function rebuildTables(lines: string[]): { lines: string[]; count: number; unclear: number } {
+  const out: string[] = [];
+  let count = 0;
+  let unclear = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (!isTableRow(lines[i])) {
+      out.push(lines[i]);
+      continue;
+    }
+    // the block: table rows, with up to two loose lines between or after them
+    let end = i;
+    for (let j = i + 1; j < lines.length; j++) {
+      if (isTableRow(lines[j])) end = j;
+      else if (loose(lines[j]) && j - end <= 2) continue;
+      else break;
+    }
+    const block = lines.slice(i, end + 1);
+    // loose lines just after the last row belong to it when its first cell is missing
+    const width = cellsOf(lines[i]).length;
+    let after = end + 1;
+    while (after < lines.length && after <= end + 2 && loose(lines[after]) && cellsOf(lines[end]).length === width - 1) block.push(lines[after++]);
+    const rowIdx = block.map((l, k) => (isTableRow(l) || (l.includes('\t') && cellsOf(l).length >= width - 1 && !startsQuestion(l) && !l.includes('\u25A1')) ? k : -1)).filter((k) => k >= 0);
+    // a real table has a heading row with words in it
+    const hasWords = cellsOf(lines[i]).filter((c) => /[A-Za-z]{2,}/.test(c)).length >= 2;
+    if (rowIdx.length < 2 || !hasWords) {
+      out.push(lines[i]);
+      continue;
+    }
+    const rows = rowIdx.map((k) => cellsOf(block[k]));
+    // each loose line joins the first cell of the nearest row that is missing one, else the row above it
+    const extra = rows.map(() => ({ before: [] as string[], after: [] as string[] }));
+    block.forEach((l, k) => {
+      if (rowIdx.includes(k)) return;
+      const missing = rowIdx.map((r, n) => ({ r, n })).filter(({ n }) => rows[n].length === width - 1);
+      const near = (missing.length ? missing : rowIdx.map((r, n) => ({ r, n })).filter(({ r }) => r < k)).sort((a, b) => Math.abs(a.r - k) - Math.abs(b.r - k))[0];
+      if (!near) return;
+      (near.r > k ? extra[near.n].before : extra[near.n].after).push(l);
+    });
+    rows.forEach((r, n) => {
+      const { before, after: aft } = extra[n];
+      if (r.length === width - 1) r.unshift([...before, ...aft].join(' '));
+      else if (before.length || aft.length) r[0] = [...before, r[0], ...aft].join(' ').trim();
+    });
+    const text = tableText(rows);
+    if (text) {
+      out.push(`[Table: ${text}]`);
+      count++;
+    } else {
+      // not clean enough to read out as if it were right: keep the text, marked for the supervisor to rewrite
+      out.push(`[Unreadable table: ${block.map((l) => l.replace(/\t/g, ', ')).join('. ')}]`);
+      unclear++;
+    }
+    i = i + block.length - 1;
+  }
+  return { lines: out, count, unclear };
+}
+
+const BAD_CELL = /[�□]|[\uD835][\uDC00-\uDFFF]|^\(\s*\)$|^[-–—]{2,}$/;
+
+/**
+ * Read a table row by row: "Iron: Mass 5 g, Volume 2 cm3." when it has a heading row, else "Row 1: …". Empty when the
+ * table is not clean: rows of different lengths, empty or unreadable cells. A wrong table read out confidently
+ * is worse than none.
+ */
+function tableText(rows: string[][]): string {
+  const [head, ...body] = rows;
+  if (!body.length || body.some((r) => r.length !== head.length)) return '';
+  if (rows.some((r, n) => r.some((c, j) => BAD_CELL.test(c) || (!c && !(n === 0 && j === 0))))) return '';
+  // name values by their column only when the first row is clearly a heading: words only, over values with numbers
+  const values = body.flatMap((r) => r.slice(1));
+  const heading = head.slice(1).every((c) => /[A-Za-z]/.test(c) && !/\d/.test(c)) && values.filter((c) => /\d/.test(c)).length * 3 >= values.length;
+  if (heading) {
+    const first = head[0] ? `${head[0]}: ${head.slice(1).join(', ')}.` : `Columns: ${head.slice(1).join(', ')}.`;
+    return [first, ...body.map((r) => `${r[0]}: ${head.slice(1).map((h, j) => `${h} ${r[j + 1]}`).join(', ')}.`)].join(' ');
+  }
+  // otherwise read it as printed, row by row
+  return rows.map((r, n) => `Row ${n + 1}: ${r.filter(Boolean).join(', ')}.`).join(' ');
 }
 
 export function importPaper(pages: string[][]): ImportResult {
@@ -242,7 +344,12 @@ export function importPaper(pages: string[][]): ImportResult {
   }
   if (hindiLines + legacyLines > 0) warnings.push('Hindi lines were left out; only the English text was imported.');
 
-  const lines = cleanLines(pages);
+  const tabled = rebuildTables(cleanLines(pages));
+  const lines = tabled.lines;
+  if (tabled.count)
+    warnings.push(`${tabled.count} table${tabled.count === 1 ? ' was' : 's were'} rebuilt as text, written [Table: …]. Check ${tabled.count === 1 ? 'it' : 'them'} against the paper.`);
+  if (tabled.unclear)
+    warnings.push(`${tabled.unclear} table${tabled.unclear === 1 ? '' : 's'} could not be read reliably and ${tabled.unclear === 1 ? 'is' : 'are'} marked [Unreadable table: …]. Rewrite ${tabled.unclear === 1 ? 'it' : 'them'} from the paper.`);
   // text in other scripts drawn with fonts that have no character map comes out as punctuation and gaps
   const kept = lines.join('').replace(/\s/g, '');
   if ((kept.match(/[A-Za-z]/g)?.length ?? 0) < kept.length * 0.5)
@@ -526,7 +633,8 @@ function wordLimit(t: string): number | undefined {
 }
 
 function line(label: string, text: string, marks: number | undefined, options: string[], stemLimit?: number): string {
-  const t = text.replace(/\s*\(\s*\d+\s*marks?\s*\)\s*$/i, '').replace(/\s*options\s*:?\s*$/i, '').trim() || '(no text found)';
+  options = options.map((o) => o.replace(/\s+/g, ' ').trim());
+  const t = text.replace(/\s+/g, ' ').replace(/\s*\(\s*\d+\s*marks?\s*\)\s*$/i, '').replace(/\s*options\s*:?\s*$/i, '').trim() || '(no text found)';
   const limit = wordLimit(t) ?? stemLimit;
   const meta = marks !== undefined || limit ? ` (${[marks !== undefined ? `${marks} mark${marks === 1 ? '' : 's'}` : '', limit ? `${limit} words` : ''].filter(Boolean).join(', ')})` : '';
   const head = `${label}. ${t}${meta}`;

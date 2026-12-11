@@ -142,6 +142,7 @@ On **New paper**, the supervisor can upload the question paper as a PDF or Word 
 - **Multiple-choice options**, including assertion–reason codes printed once for several questions.
 - **Marks and word limits.**
 - **"OR" choices**, linked so the student hears "answer either this or question 6".
+- **Tables** rebuilt as text the student can follow by ear, such as "[Table: Substance: Lead, Iron. Specific heat capacity: Lead 0.031, Iron 0.115.]". A table that can't be read reliably is marked for the supervisor to rewrite.
 - **Warnings** for figures the student cannot see, symbols that could not be read, too few options and leftover headings.
 - **A Listen button** that plays each question exactly as the student will hear it.
 

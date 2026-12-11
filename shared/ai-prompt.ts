@@ -11,7 +11,7 @@ Rules:
 6. Fill in the blank: write each blank as ______ (six underscores).
 7. Internal choice: when the student must answer one of two questions, put a line containing only "OR" between them.
 8. A passage or case that several parts refer to: include it at the start of the first part that uses it.
-9. Figures, diagrams, graphs, maps and tables: describe them fully in words inside square brackets where they appear, for example "[Figure: a ray of light enters a glass slab at 30 degrees ...]". A blind student will hear only your words.
+9. Figures, diagrams, graphs and maps: describe them fully in words inside square brackets where they appear, for example "[Figure: a ray of light enters a glass slab at 30 degrees ...]". Tables: write them row by row inside square brackets, naming each value by its column, for example "[Table: Substance: Lead, Iron. Specific heat capacity: Lead 0.031, Iron 0.115.]". A blind student will hear only your words.
 10. Write mathematical and chemical expressions in words a screen reader can read aloud, for example "x squared plus 2x", "H2O".
 11. Leave out instructions to candidates, section headings, page numbers, headers and footers.
 12. Keep the wording of every question exactly as printed. Do not answer, shorten, simplify or reword any question.
