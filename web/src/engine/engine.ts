@@ -11,7 +11,7 @@ import {
   appendPiece, removePiece, deleteSentence, replaceText, sentenceText, answerWords, noSuchSentence, newId, History,
 } from '../../../shared/document';
 import { KeyNotSetError, NetworkError, type SttProvider } from '../speech/stt';
-import type { TtsProvider } from '../speech/tts';
+import { nextRate, type TtsProvider } from '../speech/tts';
 import { play } from '../speech/sounds';
 import type { BrowserLiveStt } from '../speech/browser-stt';
 import { recordChanges, recordSubmit } from '../../../shared/audit';
@@ -189,7 +189,7 @@ export class Engine {
     this.emit();
     await this.deps.capture?.pauseVad(); // never hear ourselves
     try {
-      await this.deps.tts.speak(text, this.speechLang(text), 1, onStart);
+      await this.deps.tts.speak(text, this.speechLang(text), this.rate, onStart);
     } finally {
       this.speaking = false;
       this.lastSpeechEnd = performance.now();
@@ -220,6 +220,23 @@ export class Engine {
     if (this.speaking) this.lastSpeechEnd = performance.now();
     this.speaking = false;
     this.emit();
+  }
+
+  /** Reading speed (1 = normal). Kept with the session, so it survives a refresh. */
+  get rate(): number {
+    return this.session.speechRate ?? 1;
+  }
+  /** Step the reading speed and say the new speed at that speed. */
+  async changeRate(dir: 1 | -1 | 0, heard = dir > 0 ? 'faster' : dir < 0 ? 'slower' : 'normal speed') {
+    const before = this.rate;
+    const next = dir === 0 ? 1 : nextRate(before, dir);
+    this.session.speechRate = next;
+    this.log('command', dir > 0 ? 'speech_faster' : dir < 0 ? 'speech_slower' : 'speech_normal');
+    const times = `${next} times`;
+    const said =
+      dir !== 0 && next === before ? (dir > 0 ? `This is the fastest speed, ${times}.` : `This is the slowest speed, ${times}.`) :
+      next === 1 ? 'Normal speed.' : `Speed ${times}.`;
+    return this.feedback(heard, said, false);
   }
 
   setLanguage(code: LanguageCode) {
@@ -750,6 +767,12 @@ export class Engine {
       case 'stop':
         this.stopSpeech();
         return;
+      case 'speech_faster':
+        return this.changeRate(1, heard);
+      case 'speech_slower':
+        return this.changeRate(-1, heard);
+      case 'speech_normal':
+        return this.changeRate(0, heard);
     }
   }
 

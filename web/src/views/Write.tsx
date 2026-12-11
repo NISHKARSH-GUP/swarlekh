@@ -78,6 +78,12 @@ function useShortcuts(engine: Engine | undefined, driver?: DemoDriver) {
       } else if (e.code === KEYS.help.code || e.key === KEYS.help.alt) {
         e.preventDefault();
         if (!e.repeat) void engine.help();
+      } else if (e.code === KEYS.faster.code || e.code === KEYS.faster.alt) {
+        e.preventDefault();
+        if (!e.repeat) void engine.changeRate(1, 'Faster key');
+      } else if (e.code === KEYS.slower.code || e.code === KEYS.slower.alt) {
+        e.preventDefault();
+        if (!e.repeat) void engine.changeRate(-1, 'Slower key');
       }
     };
     const up = (e: KeyboardEvent) => {
@@ -254,6 +260,15 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
           <button className="btn" onClick={() => void engine.help()}>
             Help <Key k={KEYS.help.label} />
           </button>
+          <div className="speed" role="group" aria-label={`Reading speed, now ${engine.rate} times`}>
+            <button className="btn" onClick={() => void engine.changeRate(-1, 'Slower button')} aria-label="Read slower">
+              Slower <Key k={KEYS.slower.label} />
+            </button>
+            <span className="speed-value" aria-hidden="true">{engine.rate}×</span>
+            <button className="btn" onClick={() => void engine.changeRate(1, 'Faster button')} aria-label="Read faster">
+              Faster <Key k={KEYS.faster.label} />
+            </button>
+          </div>
         </div>
 
         {!driver && (
@@ -264,7 +279,8 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
                 <option key={l.code} value={l.code}>{l.name} ({l.native}){l.tested ? ' · tested' : ' · available, not yet tested'}</option>
               ))}
             </select>
-            {engine.language !== 'en-IN' && <p className="hint">Commands are recognised in English. Replace and spell work in English answers only for now.</p>}
+            {engine.language === 'hi-IN' && <p className="hint">Commands work in Hindi or English. Spell works in English answers only for now.</p>}
+            {engine.language !== 'en-IN' && engine.language !== 'hi-IN' && <p className="hint">Commands are recognised in English. Replace and spell work in English and Hindi answers only for now.</p>}
           </div>
         )}
 

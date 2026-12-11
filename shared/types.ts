@@ -86,6 +86,7 @@ export interface SessionState {
   pieceOrder?: string[]; // capture order, for "scratch that"
   metrics?: { feedbackMs: { kind: 'command' | 'piece' | 'tick'; ms: number }[] };
   language?: LanguageCode; // answer language chosen by the student
+  speechRate?: number; // reading speed chosen by the student (1 = normal), applied on playback
   review?: { uncorrectedErrors?: number; note?: string }; // entered by a supervisor after reading the sheet
   audit?: AuditEntry[]; // tamper-evident record of every answer change (shared/audit.ts)
   /** Server-owned: saves whose record did not continue the stored one. Never taken from the client. */

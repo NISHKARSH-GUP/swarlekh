@@ -5,6 +5,8 @@ export const KEYS = {
   scratch: { code: 'KeyX', label: 'X' },
   stopSpeech: { code: 'Escape', label: 'Esc' },
   help: { code: 'KeyH', label: 'H', alt: 'F1' },
+  slower: { code: 'Minus', label: '-', alt: 'NumpadSubtract' },
+  faster: { code: 'Equal', label: '=', alt: 'NumpadAdd' },
 } as const;
 
 export const VAD_TUNING = {

@@ -28,7 +28,10 @@ export type Intent =
   | { type: 'confirm' }
   | { type: 'cancel' }
   | { type: 'help' }
-  | { type: 'stop' };
+  | { type: 'stop' }
+  | { type: 'speech_faster' }
+  | { type: 'speech_slower' }
+  | { type: 'speech_normal' };
 
 export type IntentType = Intent['type'];
 
@@ -81,6 +84,9 @@ const HINDI: Template[] = [
   ...T('cancel', 'नहीं', 'रद्द करो', 'रद्द', 'रहने दो', 'लिखना जारी रखो'),
   ...T('help', 'मदद', 'सहायता', 'मदद करो', 'मैं क्या बोल सकता हूं', 'मैं क्या बोल सकती हूं', 'क्या बोल सकते हैं'),
   ...T('stop', 'रुको', 'रुक जाओ', 'बस', 'चुप', 'बंद करो', 'पढ़ना बंद करो'),
+  ...T('speech_faster', 'तेज़ बोलो', 'तेज़ पढ़ो', 'जल्दी बोलो', 'जल्दी पढ़ो', 'और तेज़', 'तेज़'),
+  ...T('speech_slower', 'धीरे बोलो', 'धीरे पढ़ो', 'और धीरे', 'धीरे', 'आराम से बोलो', 'आराम से पढ़ो'),
+  ...T('speech_normal', 'सामान्य गति', 'सामान्य गति से बोलो', 'सामान्य गति से पढ़ो', 'normal speed', 'नॉर्मल'),
 ];
 
 /** English command words as Saaras writes them in Devanagari when the clip is sent as Hindi. */
@@ -128,6 +134,9 @@ const TEMPLATES: Template[] = [
   ...T('cancel', 'cancel', 'no cancel', 'no', 'go back to writing'),
   ...T('help', 'help', 'what can i say', 'commands', 'help me'),
   ...T('stop', 'stop', 'stop reading', 'quiet', 'silence'),
+  ...T('speech_faster', 'faster', 'speak faster', 'read faster', 'talk faster', 'go faster', 'speed up', 'faster please', 'more faster'),
+  ...T('speech_slower', 'slower', 'speak slower', 'read slower', 'talk slower', 'go slower', 'slow down', 'speak slowly', 'read slowly'),
+  ...T('speech_normal', 'normal speed', 'reset speed', 'normal pace', 'speak normally', 'read normally', 'normal speed please'),
   ...HINDI,
 ];
 
@@ -342,12 +351,15 @@ export const COMMAND_KEYTERMS: string[] = [
   'cancel',
   'help',
   'what can I say',
+  'faster',
+  'slower',
+  'normal speed',
 ];
 
 /** Key terms for command clips in a Hindi session (sent with language hi-IN). */
 export const COMMAND_KEYTERMS_HI: string[] = [
   'अगला प्रश्न', 'पिछला प्रश्न', 'प्रश्न', 'सवाल', 'वाक्य', 'पढ़ो', 'मेरा उत्तर पढ़ो', 'आखिरी वाक्य', 'दोहराओ',
   'मिटा दो', 'हटाओ', 'की जगह', 'लिखो', 'बदलो', 'वापस करो', 'फिर से करो', 'नया अनुच्छेद', 'नया बिंदु', 'के बाद जोड़ो',
-  'कितना समय बचा है', 'कितने शब्द', 'बाकी', 'जमा करो', 'हां', 'नहीं', 'रद्द करो', 'मदद', 'रुको',
+  'कितना समय बचा है', 'कितने शब्द', 'बाकी', 'जमा करो', 'हां', 'नहीं', 'रद्द करो', 'मदद', 'रुको', 'तेज़ बोलो', 'धीरे बोलो',
   'redo', 'undo', 'scratch that', 'read my answer', 'read sentence', 'delete sentence', 'next question', 'previous question', 'submit', 'confirm', 'cancel', 'help',
 ];

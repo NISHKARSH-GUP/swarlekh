@@ -69,3 +69,19 @@ describe('command matcher', () => {
     expect(matchCommand('').ok).toBe(false);
   });
 });
+
+describe('reading speed commands', () => {
+  it('English and Hindi', () => {
+    expect(ok('Faster.')).toEqual({ type: 'speech_faster' });
+    expect(ok('speak faster please')).toEqual({ type: 'speech_faster' });
+    expect(ok('Slow down.')).toEqual({ type: 'speech_slower' });
+    expect(ok('read slower')).toEqual({ type: 'speech_slower' });
+    expect(ok('Normal speed.')).toEqual({ type: 'speech_normal' });
+    expect(ok('तेज़ बोलो।')).toEqual({ type: 'speech_faster' });
+    expect(ok('धीरे बोलो।')).toEqual({ type: 'speech_slower' });
+    expect(ok('सामान्य गति।')).toEqual({ type: 'speech_normal' });
+  });
+  it('"after" alone is not "faster"', () => {
+    expect(matchCommand('after').ok).toBe(false);
+  });
+});

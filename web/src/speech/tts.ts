@@ -11,6 +11,19 @@ export interface TtsProvider {
   prefetch?(text: string, lang: LanguageCode): void;
 }
 
+/** Reading speeds the student can step through ("faster", "slower"). Screen-reader users often listen at 2x or more. */
+export const SPEECH_RATES = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
+export const nextRate = (rate: number, dir: 1 | -1): number => {
+  const i = SPEECH_RATES.findIndex((r) => r >= rate - 1e-9);
+  const at = i === -1 ? SPEECH_RATES.length - 1 : i;
+  return SPEECH_RATES[Math.min(SPEECH_RATES.length - 1, Math.max(0, at + dir))];
+};
+/** Faster or slower playback with the voice's pitch kept. */
+function setRate(a: HTMLAudioElement, rate: number) {
+  a.preservesPitch = true;
+  a.playbackRate = rate;
+}
+
 export class BrowserTts implements TtsProvider {
   name = 'browser' as const;
   static available() {
@@ -31,7 +44,7 @@ export class BrowserTts implements TtsProvider {
       speechSynthesis.cancel();
       speechSynthesis.speak(u);
       // Safety: some browsers never fire onend
-      setTimeout(done, 1500 + text.length * 120);
+      setTimeout(done, 1500 + (text.length * 120) / (pace || 1));
     });
   }
   stop() {
@@ -44,10 +57,10 @@ export class SilentTts implements TtsProvider {
   name = 'silent' as const;
   private cancel?: () => void;
   constructor(private msPerChar = 0) {}
-  speak(text: string, _lang?: LanguageCode, _pace?: number, onStart?: () => void) {
+  speak(text: string, _lang?: LanguageCode, pace = 1, onStart?: () => void) {
     onStart?.();
     return new Promise<void>((resolve) => {
-      const t = setTimeout(resolve, this.msPerChar * text.length);
+      const t = setTimeout(resolve, (this.msPerChar * text.length) / (pace || 1));
       this.cancel = () => { clearTimeout(t); resolve(); };
     });
   }
@@ -85,8 +98,11 @@ export class SarvamTts implements TtsProvider {
   private cache = new Map<string, Promise<string>>();
   constructor(private fallback: TtsProvider) {}
 
-  /** Fetch (or reuse) the audio for one chunk. Failed fetches are dropped from the cache. */
-  private fetchUrl(text: string, lang: LanguageCode, pace: number): Promise<string> {
+  /**
+   * Fetch (or reuse) the audio for one chunk. Always at Sarvam's normal pace: the student's speed is applied on
+   * playback (playbackRate, pitch kept), so cached audio and pre-recorded clips work at any speed for no extra cost.
+   */
+  private fetchUrl(text: string, lang: LanguageCode, pace = 1): Promise<string> {
     const key = `${lang}|${pace}|${text}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
@@ -109,9 +125,10 @@ export class SarvamTts implements TtsProvider {
     for (const c of speechChunks(text)) this.fetchUrl(c, /[^\u0000-\u024F\u2000-\u206F]/.test(c) ? lang : 'en-IN', pace).catch(() => undefined);
   }
 
-  private play(url: string, onStart?: () => void) {
+  private play(url: string, onStart?: () => void, rate = 1) {
     return new Promise<void>((resolve) => {
       const a = new Audio(url);
+      setRate(a, rate);
       this.audio = a;
       this.finish = resolve;
       a.onplaying = () => onStart?.();
@@ -127,7 +144,7 @@ export class SarvamTts implements TtsProvider {
     const chunks = speechChunks(text);
     // each sentence in its own language's voice: English prompts in English, answer text in the answer language
     const langOf = (c: string): LanguageCode => chunkLang(c, lang);
-    const urls = chunks.map((c) => this.fetchUrl(c, langOf(c), pace)); // all requested at once
+    const urls = chunks.map((c) => this.fetchUrl(c, langOf(c))); // all requested at once
     urls.forEach((u) => u.catch(() => undefined));
     let first: string | null;
     try {
@@ -137,7 +154,7 @@ export class SarvamTts implements TtsProvider {
     }
     if (my !== this.gen) return; // stopped while fetching
     if (first === null) return this.fallback.speak(text, lang, pace, onStart); // never mix voices within a reply
-    await this.play(first, onStart);
+    await this.play(first, onStart, pace);
     for (let k = 1; k < chunks.length; k++) {
       if (my !== this.gen) return;
       let url: string;
@@ -148,7 +165,7 @@ export class SarvamTts implements TtsProvider {
         return this.fallback.speak(chunks.slice(k).join(' '), lang, pace); // finish the rest rather than drop it
       }
       if (my !== this.gen) return;
-      await this.play(url);
+      await this.play(url, undefined, pace);
     }
     this.audio = null;
   }
@@ -199,9 +216,10 @@ export class PrerecordedTts implements TtsProvider {
   prefetch(text: string, lang: LanguageCode) {
     if (!this.has(text, lang)) this.inner.prefetch?.(text, lang);
   }
-  private play(src: string, onStart?: () => void) {
+  private play(src: string, onStart?: () => void, rate = 1) {
     return new Promise<boolean>((resolve) => {
       const a = new Audio(src);
+      setRate(a, rate);
       this.audio = a;
       this.finish = () => resolve(true);
       a.onplaying = () => onStart?.();
@@ -211,12 +229,12 @@ export class PrerecordedTts implements TtsProvider {
     });
   }
   async speak(text: string, lang: LanguageCode, pace: number, onStart?: () => void) {
-    const files = pace === 1 ? this.files(text, lang) : null;
+    const files = this.files(text, lang);
     if (!files) return this.inner.speak(text, lang, pace, onStart);
     const my = ++this.gen;
     for (let k = 0; k < files.length; k++) {
       if (my !== this.gen) return;
-      const ok = await this.play(files[k], k === 0 ? onStart : undefined);
+      const ok = await this.play(files[k], k === 0 ? onStart : undefined, pace);
       if (!ok) {
         if (my === this.gen) await this.inner.speak(speechChunks(text).slice(k).join(' '), lang, pace);
         break;
