@@ -15,6 +15,7 @@
 - **Contrast:** WCAG AA at minimum. Body text is 16:1. The app uses one light theme, like an exam paper. Browser zoom and the operating system's high-contrast settings still apply.
 - **Colour is never the only signal:** the state pill always shows a word and an icon (Idle ○, Listening ●, Command ◆, Speaking ▶, Submitted ✓). Low time shows the words "Low time". Errors are prefixed with "Problem:".
 - **Live regions:** the state pill is `role=status`, so it is announced politely. Captions are not a live region. The tool already speaks every caption itself, and a live region would make a screen reader say it a second time (DECISIONS #7).
+- **Exam room (supervisor):** the room table refreshes every 3 s, so it is deliberately not a live region; a screen reader would otherwise read it out every 3 s. Only the one-line count ("3 writing · 1 idle · 2 submitted") is a polite `role=status`, and it is announced only when the counts change. The table keeps its column headers, and each status is a word, not a colour (DECISIONS #41). The open answer sheet refreshes every 5 s without moving focus or clearing what the supervisor is typing.
 
 ## VoiceOver pass (manual: to be run by a person)
 
