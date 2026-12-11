@@ -64,6 +64,7 @@ The student never needs the screen. Every key also has an on-screen button. Sing
 |---|---|
 | `Space` | Begin (first press), then start or stop listening |
 | Hold `C` | Speak one command, release to send |
+| `-` / `=` | Read slower / faster |
 | `X` | Scratch that (delete the last captured piece) |
 | `Esc` | Stop speech immediately |
 | `H` or `F1` | Spoken help |
@@ -109,6 +110,10 @@ Commands are recognised in English in every session, and also in Hindi when the 
 | Voice | तेज़ बोलो · धीरे बोलो · सामान्य गति |
 
 Replies other than help are still spoken in English.
+
+## Noisy rooms: hold to talk
+
+By default Swarlekh listens after Space and cuts pieces at pauses. In a noisy room, tick **Hold Space to talk** on the writing screen. Then it records only while Space is held, with the same half-second pre-roll as commands, so other voices between answers are never picked up and the first word is kept. Letting go sends the clip like any other piece: saved first, then transcribed, then read back. Holds longer than 25 seconds are cut into pieces automatically, without a gap in recording.
 
 ## Question types
 
