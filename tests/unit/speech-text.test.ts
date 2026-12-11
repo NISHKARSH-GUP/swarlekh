@@ -42,3 +42,14 @@ describe('forSpeech', () => {
     expect(qs[0].text).toBe('Which is hotter: 30 °C or 300 K?');
   });
 });
+
+describe('blanks written as underscores', () => {
+  it.each([
+    ['The Revolt of 1857 began at ____.', 'The Revolt of 1857 began at dash.'],
+    ['Fill in: __ and ___ are rights.', 'Fill in: dash and dash are rights.'],
+    ['The ______ Act was passed in 1919.', 'The dash Act was passed in 1919.'],
+    ['Spaced _ _ _ blank', 'Spaced dash blank'],
+    ['a single_underscore stays', 'a single_underscore stays'],
+  ])('%s', (input, out) => expect(forSpeech(input)).toBe(out));
+});
+

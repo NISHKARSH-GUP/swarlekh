@@ -299,3 +299,7 @@ The uncommitted #49 fixes and the #50 arrow keys were reviewed once more in the 
   - Moving while listening can wait up to 15 s for the stop on a slow connection.
   - #46 now says that 207 of the 216 unreadable-table markers remain in the imported text.
 
+
+## 52. Blanks written as underscores are read as "dash" (owner's request, 11 Dec 2026)
+
+In an ICSE History and Civics paper, a multiple-choice question with a blank ("The International Court of Justice has ____ judges.") was read aloud as "underscore underscore …". Any run of two or more underscores, spaced or not, is now spoken as "dash". The text on screen and on the answer sheet is unchanged. Fill-in-the-blank questions already name their blanks ("blank 1"). Across the 270 papers, 658 questions contain underscores, and none of them now reads an underscore aloud.

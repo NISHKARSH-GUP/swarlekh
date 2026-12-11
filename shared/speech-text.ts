@@ -143,7 +143,9 @@ function dashes(t: string): string {
 }
 
 export function forSpeech(text: string): string {
-  let t = text;
+  // a blank written as underscores ("The capital of India is ____.", "_ _ _") is spoken as "dash", not "underscore
+  // underscore …" (fill-in-the-blank questions name their blanks separately, in describe.ts)
+  let t = text.replace(/_(?:\s?_)+/g, ' dash ');
   // a unit over a unit with degrees: "cal/g°C" → "calories per gram per degree Celsius"
   t = t.replace(new RegExp(`\\b(${UNIT_RE})\\s*\\/\\s*(${UNIT_RE})\\s*°\\s*([CF])\\b`, 'g'), (_, a, b, c) => `${unitWord(a)} per ${unitWord(b)} per degree ${c === 'C' ? 'Celsius' : 'Fahrenheit'}`);
   // degrees
