@@ -7,6 +7,8 @@ export const KEYS = {
   help: { code: 'KeyH', label: 'H', alt: 'F1' },
   slower: { code: 'Minus', label: '-', alt: 'NumpadSubtract' },
   faster: { code: 'Equal', label: '=', alt: 'NumpadAdd' },
+  prevQuestion: { code: 'ArrowLeft', label: '←' },
+  nextQuestion: { code: 'ArrowRight', label: '→' },
 } as const;
 
 export const VAD_TUNING = {

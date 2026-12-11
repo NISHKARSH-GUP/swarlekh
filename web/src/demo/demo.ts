@@ -99,7 +99,7 @@ export class DemoDriver {
 
   stop() {
     this.stopped = true;
-    this.engine.stopSpeech();
+    this.engine.halt();
   }
 
   async run() {
@@ -123,6 +123,7 @@ export class DemoDriver {
         case 'dictate': {
           this.set({ student: s.text });
           await this.student(s.text);
+          if (this.stopped) break; // stopped while the student was speaking: nothing more is added
           this.stt.push({ text: s.heardAs ?? s.text, delayMs: Math.min(400, this.pace.gapMs) });
           this.engine.onPiece(new Blob([new Uint8Array(64)], { type: 'audio/wav' }), s.text.length * 60);
           await sleep(this.pace.gapMs);
@@ -135,6 +136,7 @@ export class DemoDriver {
           await this.engine.commandDown();
           this.set({ student: `(holding C) ${s.text}` });
           await this.student(s.text);
+          if (this.stopped) break; // the command is not run once the demo is stopped
           this.stt.push({ text: s.heardAs ?? s.text, delayMs: Math.min(300, this.pace.gapMs) });
           await this.engine.commandUp();
           break;

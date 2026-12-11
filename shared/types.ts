@@ -57,6 +57,10 @@ export interface Answer {
   choice?: string;
   /** Fill in the blank: the words for each blank, in order. */
   blanks?: string[];
+  /** The recording behind `choice` (undo brings back the answer and its recording together). */
+  pieceId?: string;
+  /** Fill in the blank: the recording behind each blank's words. */
+  blankPieces?: string[];
 }
 
 export type LanguageCode =
@@ -81,7 +85,11 @@ export interface LogEvent {
   t: number;
   type:
     | 'listen-start' | 'listen-stop' | 'piece' | 'command' | 'command-unmatched'
-    | 'edit' | 'speak-start' | 'speak-end' | 'nav' | 'submit' | 'choose' | 'time-up';
+    | 'edit' | 'speak-start' | 'speak-end' | 'nav' | 'submit' | 'choose' | 'time-up'
+    /** An objective answer was taken ('question 3: Option B: Carbon dioxide'). */
+    | 'answer'
+    /** Recognition refused a clip twice; its audio is kept and listed on the answer sheet. */
+    | 'piece-failed';
   detail?: string;
 }
 

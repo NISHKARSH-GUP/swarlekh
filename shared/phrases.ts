@@ -1,7 +1,8 @@
 // Help text, shared so the audio pre-generation script can read it.
 export const HELP_SHORT =
   'Press Space to start or stop listening. Hold C and say a command, then let go. ' +
-  'X scratches the last piece. Escape stops me talking. Minus and equals make me read slower or faster. ' +
+  'X scratches the last piece. The left and right arrow keys go to the previous or next question. ' +
+  'Escape stops me talking. Minus and equals make me read slower or faster. ' +
   'You can say: read my answer, read sentence 2, scratch that, delete sentence 2, replace a word with another word, ' +
   'undo, next question, time left, word count, and submit. Say "what can I say" for the full list.';
 

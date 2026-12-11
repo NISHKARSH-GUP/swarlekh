@@ -66,4 +66,34 @@ test.describe('@container', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('.sentences li .text')).toHaveText(['Cells divide.', 'Xylem carries water.']);
   });
+
+  test('the arrow keys move between questions, and say so at either end', async ({ page }) => {
+    await page.goto('/write?new');
+    await page.getByRole('button', { name: /Begin/ }).waitFor();
+    await page.keyboard.press('ArrowRight'); // before Begin: nothing happens
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('caption')).toContainText('Question 1 of 3');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('caption')).toHaveText(/There is no question before this one\./);
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('caption')).toContainText('Question 2 of 3');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('caption')).toContainText('Question 3 of 3');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('caption')).toHaveText(/The question paper ends after this question\./);
+    expect(await page.evaluate(() => (window as unknown as { swarlekh: { session: { currentQuestion: number } } }).swarlekh.session.currentQuestion)).toBe(2);
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('caption')).toContainText('Question 2 of 3');
+  });
+
+  test('moving with an arrow key from a focused option keeps keyboard focus on the page content', async ({ page }) => {
+    await page.goto('/write?paper=sample-mixed&new&mock');
+    await page.getByRole('button', { name: /Begin/ }).waitFor();
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('caption')).toContainText('Question 1 of 5');
+    await page.getByRole('button', { name: /^True/ }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('caption')).toContainText('Question 2 of 5');
+    expect(await page.evaluate(() => document.activeElement?.classList.contains('question-card'))).toBe(true);
+  });
 });

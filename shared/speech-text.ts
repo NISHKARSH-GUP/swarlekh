@@ -59,10 +59,48 @@ const MATHS = /[=×+÷*<>≤≥]|\b(?:evaluate|find|calculate|simplify|solve|com
  * when the text gives no sign either way, it is read as a pause, which never changes the meaning. The true
  * minus sign (−) is always "minus".
  */
+/** A short algebraic term: "x", "5x", "AB", "(1", "x)", "TΔS", "2.5", or a power or angle ("squared", "degrees"). */
+function isTerm(tok: string, maths: boolean): boolean {
+  const core = tok.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, '');
+  // a symbol the PDF lost, or a modulus bar ("| a | – | b |"), in a calculation
+  if (!core) return maths && /[□|]/.test(tok);
+  // "minus" here is a negative number already read ("5 – (–3)")
+  if (/^(?:squared|cubed|degrees|sin|cos|tan|cot|sec|cosec|log|ln|exp|minus)$/.test(core)) return true;
+  // chemistry: an element with a small letter ("Cl", "Na") or a formula ("CH3", "NH2") is not algebra
+  // (in a calculation "Ir" is current times resistance: "V = ε – Ir")
+  if ((!maths && /^[A-Z][a-z]$/.test(core)) || (/^(?:[A-Z][a-z]?\d*){2,}$/.test(core) && /\d/.test(core))) return false;
+  if ([...core].length > (maths ? 10 : 6)) return false;
+  // digits, or a bracketed or operated expression: "5x", "2.5", "√3", "B(A+C)", "P(A□/B)"
+  if (/[\d()+*/^²³√π]/.test(core)) return /^[\p{L}\d.\/()+*^²³′'–□√π]+$/u.test(core);
+  if (maths && /^[\p{L}\d]+(?:–[\p{L}\d]+)+$/u.test(core)) return true; // "e–y": a power written with a dash
+  if (!/^\p{L}+$/u.test(core)) return false;
+  const n = [...core].length;
+  // one letter, or capitals and Greek letters ("AB", "TΔS"); in a calculation any short letters ("Ir")
+  return n === 1 || (n <= 3 && (maths || /^[\p{Lu}\u0370-\u03FF]+$/u.test(core)));
+}
+
 function dashes(t: string): string {
   const maths = MATHS.test(t);
+  // a short text that is one expression and nothing else ("3x – 11", "A – B", "√3 – 1", a single option): a
+  // calculation even with no other sign of one. Prose ("C – C bond", "UK – USA") and lists ("A – 1, B – 2") are not.
+  const words = t.trim().split(/\s+/).filter((w) => !/^[–—]$/.test(w));
+  // (chemical formulas such as "CH3 – NH2" are bonds, not subtraction)
+  const formula = (w: string) => /^(?:[A-Z][a-z]?\d*){2,}$/.test(w.replace(/[^\p{L}\d]/gu, '')) && /\d/.test(w);
+  // (numbers alone, "100 – 200", are a class interval or range; "C – 1", "(a) – (iii)" pair items in a match list)
+  // ("C – 1", "(a) – (iii)", "(क) – (ii)": a capital or bracketed letter against a number or a bracketed numeral)
+  const pair = /^(?:[A-Z]|\([A-Za-z\u0900-\u097F]\)|[\u0900-\u097F])\s*[–—]\s*(?:\d+|\((?:\d+|[ivx]+)\))\.?$/.test(t.trim());
+  // a word with a letter (or √, π) must touch the dash: "400 – 700 nm" and "pH 6.5 – 7.5" are ranges, not sums
+  const lettered = /[\p{L}√π]\S*\s+[–—]|[–—]\s+\S*[\p{L}√π]/u.test(t);
+  // acronyms and element symbols only ("UK – USA", "AC – DC", "C – Cl") are names or bonds, not algebra
+  const element = (w: string) => /^[A-Z][a-z]$/.test(w.replace(/[^\p{L}]/gu, ''));
+  const onlyNames = words.every((w) => /^\d+$/.test(w) || (/^\p{L}+$/u.test(w) && [...w].length >= 2));
+  const alone = !maths && !pair && lettered && !onlyNames && /[–—]/.test(t) && !t.includes(',') && words.length <= 8 && words.every((w) => isTerm(w, true) && !formula(w) && !element(w));
+  const calc = maths || alone;
+  // program code: "b – = 2" (b -= 2), "p – –" (p--); only in code (a statement ends with ";")
+  if (/;/.test(t)) t = t.replace(/\b([A-Za-z_]\w*)\s*[–—]\s*[–—](?![\p{L}\d])/gu, '$1 minus minus').replace(/\b([A-Za-z_]\w*)\s*[–—]\s*=(?!=)/g, '$1 minus equals');
   // "Q1 – Q10": a range of labelled items
-  t = t.replace(/\b([A-Za-z]{1,3}\.?\s?)(\d+)\s*[–—]\s*\1(\d+)\b/g, '$1$2 to $1$3');
+  // (a capital label: "a14 – a8 = 24" is terms of a sequence, read as a subtraction below)
+  t = t.replace(/\b([A-Z][A-Za-z]{0,2}\.?\s?)(\d+)\s*[–—]\s*\1(\d+)\b/g, '$1$2 to $1$3');
   // between numbers
   t = t.replace(/(\d)\s*[–—]\s*(?=\d)/g, (m, d: string, at: number, all: string) => {
     const before = all.slice(0, at + 1);
@@ -70,15 +108,36 @@ function dashes(t: string): string {
     const lead = before.replace(/\d+(?:\.\d+)?$/, '');
     // "Q.3 – 2 marks": a question number, then its marks
     if (/\bq\.?\s?$/i.test(lead) && /^\s*marks?\b/i.test(after)) return `${d}, `;
-    const years = /(?:^|\D)\d{4}$/.test(before) && /^\d{4}(?!\d)/.test(all.slice(at + m.length));
-    const range = years || RANGE_AFTER.test(after) || RANGE_BEFORE.test(lead);
+    const next = all.slice(at + m.length);
+    const years = /(?:^|\D)\d{4}$/.test(before) && /^\d{4}(?!\d)/.test(next);
+    // "2024 – 25", "2019–20": a year and the next year's last two digits (a financial or academic year)
+    const shortYear = /(?:^|\D)(?:19|20)\d{2}$/.test(before) && /^\d{2}(?!\d)/.test(next) &&
+      Number(next.slice(0, 2)) === (Number(before.slice(-2)) + 1) % 100;
+    // "Rs 500 – 600", "₹ 50 – 60": an amount range
+    // (not in a calculation: "Calculate the loss: ₹ 1200 – 950" is a subtraction)
+    const money = !maths && /(?:\brs\.?|₹|\binr|\$)\s*$/i.test(lead);
+    const range = years || shortYear || money || RANGE_AFTER.test(after) || RANGE_BEFORE.test(lead);
     if (range) return /\bbetween\s*$/i.test(lead) ? `${d} and ` : `${d} to `;
-    return maths ? `${d} minus ` : `${d}, `;
+    if (maths) return `${d} minus `;
+    // otherwise the term rule below decides ("7 – 3x" alone is a calculation; "won 3 – 2" is a pause)
+    return /\s[–—]\s/.test(m) ? m : `${d}, `;
   });
-  // between terms, with spaces: a minus sign only in a calculation and between short terms; otherwise a pause
-  t = t.replace(/(^|\s)(\S{1,7})\s+[–—]\s+(\S{1,3})(?=[\s,.;:)]|$)/g, (m, pre: string, a: string, b: string) =>
-    maths && [...a].length <= 3 ? `${pre}${a} minus ${b}` : `${pre}${a}, ${b}`,
-  );
+  // a dash in front of a number after "=", "(", "{", "[" or a comma, or at the start: a negative number
+  t = t.replace(/(^|[=({\[,]\s*)[–—]\s*(?=\d)/g, '$1minus ');
+  if (maths) {
+    // in a calculation, also before a single letter or a bracket ("r = – j + 3k"), and glued on ("–i – j")
+    t = t.replace(/(^|[=({\[,]\s*)[–—]\s*(?=[\p{L}(](?![\p{L}]))/gu, '$1minus ');
+    // (only a single letter, a number or a bracket: "–OH group" and "butan –2–ol" are chemistry, not minus)
+    t = t.replace(/(^|\s)[–—](?=(?:\d+(?:\.\d+)?|\p{L}|\()(?![\p{L}\d–—]))/gu, '$1minus ');
+  }
+  // between terms with spaces: a minus sign when both sides look algebraic ("3x – 11", "A squared – B squared",
+  // "1/(1 – x)"), also in a single option with no other sign of a calculation; otherwise a pause.
+  // The right-hand term is only looked at, so "a – b – c" reads every dash.
+  t = t.replace(/(\S+)\s+[–—]\s+(?=(\S+)(.*))/g, (m, a: string, b: string, rest: string, at: number, all: string) => {
+    const lead = all.slice(0, at);
+    const label = /\b(?:section|part|unit|chapter|set|class|question|q\.?)\s*$/i.test(lead) || /^\s*(?:marks?|words?)\b/i.test(rest);
+    return !label && calc && isTerm(a, calc) && isTerm(b, calc) ? `${a} minus ` : `${a}, `;
+  });
   t = t.replace(/\s+[–—]\s+/g, ', ');
   return t.replace(/\s*−\s*/g, ' minus ');
 }

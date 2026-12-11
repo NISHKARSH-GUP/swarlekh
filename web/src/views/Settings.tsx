@@ -36,6 +36,7 @@ export function Settings() {
 
   const saveTab = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return; // already checking (the button stays focusable while it does)
     setBusy('tab');
     setMsgTab(null);
     const r = await fetch('/api/settings/check-key', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: mine }) });
@@ -56,6 +57,7 @@ export function Settings() {
 
   const saveServer = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setBusy('server');
     setMsgServer(null);
     const r = await fetch('/api/settings/key', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: server }) });
@@ -140,7 +142,7 @@ export function Settings() {
             <form className="form" onSubmit={saveTab}>
               <label htmlFor="tab-key">Your Sarvam API key</label>
               <input id="tab-key" type="password" autoComplete="off" spellCheck={false} value={mine} onChange={(e) => setMine(e.target.value)} required />
-              <button className="btn primary" type="submit" disabled={busy !== null || !mine.trim()}>{busy === 'tab' ? 'Checking with Sarvam…' : 'Check and use in this tab'}</button>
+              <button className="btn primary" type="submit" disabled={!mine.trim()} aria-disabled={busy !== null}>{busy === 'tab' ? 'Checking with Sarvam…' : 'Check and use in this tab'}</button>
             </form>
           )}
           {msgTab && <p role={msgTab.ok ? 'status' : 'alert'} className={msgTab.ok ? '' : 'err-text'}>{msgTab.text}</p>}
@@ -158,7 +160,7 @@ export function Settings() {
               <label htmlFor="server-key">{st.source === 'saved' ? 'Replace the saved key' : 'Key to save on this server'}</label>
               <input id="server-key" type="password" autoComplete="off" spellCheck={false} value={server} onChange={(e) => setServer(e.target.value)} required />
               <div className="actions">
-                <button className="btn" type="submit" disabled={busy !== null || !server.trim()}>{busy === 'server' ? 'Checking with Sarvam…' : 'Check and save on server'}</button>
+                <button className="btn" type="submit" disabled={!server.trim()} aria-disabled={busy !== null}>{busy === 'server' ? 'Checking with Sarvam…' : 'Check and save on server'}</button>
                 {st.source === 'saved' && <button className="btn danger-btn" type="button" onClick={() => void removeServer()}>{st.envKey ? 'Remove saved key (go back to .env)' : 'Remove saved key'}</button>}
               </div>
             </form>

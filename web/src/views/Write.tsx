@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { Engine, UiState } from '../engine/engine';
 import { formatTimeLeft } from '../engine/engine';
 import { bootEngine, bootDemo, type Health } from '../engine/boot';
@@ -81,6 +81,13 @@ function useShortcuts(engine: Engine | undefined, driver?: DemoDriver) {
       } else if (e.code === KEYS.help.code || e.key === KEYS.help.alt) {
         e.preventDefault();
         if (!e.repeat) void engine.help();
+      } else if (e.code === KEYS.prevQuestion.code || e.code === KEYS.nextQuestion.code) {
+        // ← and →: previous and next question. Not before Begin, and not while Space or C is held (that speech
+        // belongs to the question it was started on). At the first or last question, Swarlekh says so.
+        e.preventDefault();
+        if (e.repeat || !engine.started || engine.holding || engine.inCommand) return;
+        const next = e.code === KEYS.nextQuestion.code;
+        void engine.execute({ type: next ? 'next_question' : 'prev_question' }, next ? 'Right arrow key' : 'Left arrow key');
       } else if (e.code === KEYS.faster.code || e.code === KEYS.faster.alt) {
         e.preventDefault();
         if (!e.repeat) void engine.changeRate(1, 'Faster key');
@@ -117,7 +124,10 @@ const HOW_TO_ANSWER = {
   fill_blank: 'Press Space and say the words for the blank.',
 } as const;
 
-/** Options as buttons, for anyone typing or using a pointer. Voice is the main way; both go through the same rules. */
+/**
+ * Options as buttons, for anyone typing or using a pointer. Voice is the main way; both go through the same rules.
+ * While listening they are marked unavailable (aria-disabled) rather than disabled, so a focused option keeps focus.
+ */
 function ObjectiveChoices({ engine }: { engine: Engine }) {
   const q = engine.question;
   const a = engine.answer;
@@ -126,7 +136,7 @@ function ObjectiveChoices({ engine }: { engine: Engine }) {
     return (
       <div className="choices" role="group" aria-label="Your answer">
         {(['true', 'false'] as const).map((v) => (
-          <button key={v} className="btn choice" aria-pressed={a.choice === v} disabled={busy} onClick={() => void engine.choose(v)}>
+          <button key={v} className="btn choice" aria-pressed={a.choice === v} aria-disabled={busy} onClick={() => !busy && void engine.choose(v)}>
             {v === 'true' ? 'True' : 'False'}{a.choice === v && <span className="chosen-tag"> · chosen</span>}
           </button>
         ))}
@@ -139,7 +149,7 @@ function ObjectiveChoices({ engine }: { engine: Engine }) {
         {(q.options ?? []).map((o, k) => {
           const letter = optionLetter(k);
           return (
-            <button key={k} className="btn choice" aria-pressed={a.choice === letter} disabled={busy} onClick={() => void engine.choose(letter)}>
+            <button key={k} className="btn choice" aria-pressed={a.choice === letter} aria-disabled={busy} onClick={() => !busy && void engine.choose(letter)}>
               <span className="opt-letter">{letter}</span> {o}{a.choice === letter && <span className="chosen-tag"> · chosen</span>}
             </button>
           );
@@ -149,6 +159,31 @@ function ObjectiveChoices({ engine }: { engine: Engine }) {
   }
   const n = blankCount(q);
   return <p className="meta">{n} blank{n === 1 ? '' : 's'}. Say the words; with several blanks, hold C and say “blank 2” to fill another one.</p>;
+}
+
+/**
+ * When the focused control disappears (an option button when the question changes, Undo once it is used), focus
+ * would fall to the page and a screen-reader user would lose their place. It moves at once, in the same render, to
+ * the chip that says what happened (Undo) or to the question (anything else). Never when focus is already elsewhere.
+ */
+function useKeepFocus(chip: React.RefObject<HTMLDivElement | null>, card: React.RefObject<HTMLElement | null>) {
+  const last = useRef<HTMLElement | null>(null);
+  const inChip = useRef(false);
+  useEffect(() => {
+    const f = (e: FocusEvent) => {
+      last.current = e.target as HTMLElement;
+      inChip.current = Boolean(last.current?.closest?.('.chip'));
+    };
+    document.addEventListener('focusin', f);
+    return () => document.removeEventListener('focusin', f);
+  }, []);
+  useLayoutEffect(() => {
+    const lost = last.current;
+    if (!lost || lost.isConnected) return;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    last.current = null;
+    (inChip.current && chip.current ? chip.current : card.current)?.focus();
+  });
 }
 
 function Key({ k }: { k: string }) {
@@ -169,7 +204,10 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
   const [demoStarted, setDemoStarted] = useState(false);
   const dictRef = useRef<HTMLInputElement>(null);
   const cmdRef = useRef<HTMLInputElement>(null);
+  const chipRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
   useCaptionScrollPadding(Boolean(engine));
+  useKeepFocus(chipRef, cardRef);
 
   if (error) return <main className="page narrow" id="main"><h1>Could not start</h1><p>{error}</p></main>;
   if (!engine || !ctx) return <main className="page narrow" id="main" aria-busy="true"><p className="lede">Loading the paper…</p></main>;
@@ -230,7 +268,7 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
 
       <main id="main" className="write-main">
         <h1 className="sr-only">{driver ? 'Swarlekh demo' : 'Swarlekh: answer sheet'}</h1>
-        <section className="question-card" aria-labelledby="qhead">
+        <section className="question-card" aria-labelledby="qhead" tabIndex={-1} ref={cardRef}>
           <p className="eyebrow" id="qhead">
             Question {q.number} of {engine.paper.questions.length}{q.label ? ` (paper: ${q.label})` : ''} · {q.marks} marks{q.wordLimit ? ` · about ${q.wordLimit} words` : ''}
           </p>
@@ -287,7 +325,7 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
         </div>
 
         {engine.lastCommand && (
-          <div className="chip" aria-label="Last command">
+          <div className="chip" aria-label="Last command" tabIndex={-1} ref={chipRef}>
             <p className="chip-heard">Heard: “{engine.lastCommand.heard}”</p>
             <p className="chip-said">{engine.lastCommand.said}</p>
             {engine.lastCommand.undoable && (
@@ -330,6 +368,12 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
             onKeyUp={(e) => { if (e.key === 'Enter') void engine.commandUp(); }}
           >
             Hold to say a command <Key k={KEYS.holdCommand.label} />
+          </button>
+          <button className="btn" onClick={() => void engine.execute({ type: 'prev_question' }, 'Previous question button')} disabled={!engine.started} aria-label="Previous question, left arrow key">
+            Previous question <Key k={KEYS.prevQuestion.label} />
+          </button>
+          <button className="btn" onClick={() => void engine.execute({ type: 'next_question' }, 'Next question button')} disabled={!engine.started} aria-label="Next question, right arrow key">
+            Next question <Key k={KEYS.nextQuestion.label} />
           </button>
           <button className="btn" onClick={() => void engine.execute({ type: 'scratch' }, 'Scratch button')}>
             Scratch that <Key k={KEYS.scratch.label} />
@@ -383,7 +427,7 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
         </details>
       </aside>
 
-      <footer className="captions" aria-label="Captions">
+      <footer className="captions" aria-label="Captions" tabIndex={0}>
         <span className="cap-label">Swarlekh said</span>
         {/* The tool speaks for itself, so captions are not a live region (avoids double speech with a screen reader). */}
         <p className={`cap-text ${lastCaption?.kind === 'error' ? 'err' : ''}`} data-testid="caption">{lastCaption?.text ?? '—'}</p>

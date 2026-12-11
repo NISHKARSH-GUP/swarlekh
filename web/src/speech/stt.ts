@@ -41,6 +41,8 @@ export class SarvamStt implements SttProvider {
     }
     if (res.status === 503 || res.status === 401 || res.status === 402) {
       const body = await res.json().catch(() => ({}));
+      // a 503 is about the key only when the server says so; any other 503 (a proxy, an outage) is retried
+      if (res.status === 503 && !KEY_ERRORS.has(body.error)) throw new NetworkError(body.message || 'STT 503');
       throw new KeyNotSetError(body.error || (res.status === 401 ? 'key_rejected' : 'key_not_set'));
     }
     if (!res.ok) {
@@ -51,6 +53,8 @@ export class SarvamStt implements SttProvider {
     return res.json();
   }
 }
+
+const KEY_ERRORS = new Set(['key_not_set', 'creator_exhausted', 'server_key_rejected', 'key_rejected', 'own_key_empty']);
 
 /** Returns scripted text in order. Used by tests, fixtures replay and the demo. */
 export class MockStt implements SttProvider {

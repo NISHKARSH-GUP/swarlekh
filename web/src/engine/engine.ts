@@ -101,7 +101,11 @@ export class Engine {
   private deps: EngineDeps;
   private chain: Promise<void> = Promise.resolve();
   private addedThisRun: string[] = []; // sentence ids added since listening started
-  private insertAt: number | undefined;
+  /**
+   * "Add after sentence N": where new dictation goes, kept as sentence ids (the anchor, then each sentence
+   * inserted since), so a scratch, delete or undo in between never shifts it. Null anchor: before sentence 1.
+   */
+  private insertChain: (string | null)[] | undefined;
   private nextBreak: 'paragraph' | 'point' | undefined;
   /** Objective questions: what to say about the answer just taken, spoken once listening stops. */
   private objectiveReply: string | null = null;
@@ -129,6 +133,14 @@ export class Engine {
   private holdSuspended = false;
   /** The last change was a choice between questions (choices are not in the undo history). */
   private lastChoice: { chosen: number; others: number[] } | null = null;
+  /** Fill in the blank: the blank each question's latest answer went into, so "scratch that" removes that one. */
+  private lastBlank: Record<string, number> = {};
+  /** The start of the command being given (commandUp waits for it, so a quick tap is never left recording). */
+  private commandStart: Promise<void> | null = null;
+  /** A stop in progress (waiting for the last words, then saying what was added). Commands wait for it. */
+  private stopping: Promise<void> | null = null;
+  /** The scripted demo was stopped: nothing more is spoken. */
+  private halted = false;
 
   constructor(deps: EngineDeps) {
     this.deps = deps;
@@ -205,9 +217,10 @@ export class Engine {
 
   // ---------- speech out ----------
   async say(text: string, kind: Caption['kind'] = 'say') {
-    if (this.holding) {
-      // hold to talk: the student is recording, so anything spoken now would talk over them and be recorded too;
-      // it is shown at once and spoken when Space is released (afterListening)
+    if (this.halted) return;
+    if (this.holding || this.inCommand) {
+      // the student is recording (hold to talk, or a command), so anything spoken now would talk over them and be
+      // recorded too; it is shown at once and spoken when Space is released or after the command's reply
       this.captions = [...this.captions.slice(-5), { id: ++this.captionId, text, kind }];
       if (!this.deferred.includes(text)) this.deferred.push(text);
       this.emit();
@@ -256,7 +269,7 @@ export class Engine {
   }
   private speechLang(text: string): LanguageCode {
     // read Devanagari etc. with the answer language voice; fixed English prompts in English
-    return /[^\u0000-ɏ -⁯]/.test(text) ? this.language : 'en-IN';
+    return /[^\u0000-\u024F\u2000-\u206F]/.test(text) ? this.language : 'en-IN';
   }
   /**
    * Problems found while listening are not spoken then (speaking pauses recognition and would drop the
@@ -269,6 +282,18 @@ export class Engine {
     this.captions = [...this.captions.slice(-5), { id: ++this.captionId, text, kind: 'error' }];
     if (!this.deferred.includes(text)) this.deferred.push(text);
     this.emit();
+  }
+
+  /** The scripted demo was stopped: end listening and any command at once, silently (nothing is spoken or added). */
+  halt() {
+    this.halted = true;
+    this.listening = false;
+    this.inCommand = false;
+    this.holding = false;
+    this.deferred = [];
+    this.objectiveReply = null;
+    void this.deps.capture?.stopDictation().catch(() => undefined);
+    this.stopSpeech(); // emits: the status shows idle and the recording pulse stops
   }
 
   stopSpeech() {
@@ -438,6 +463,18 @@ export class Engine {
 
   async stopListening() {
     if (!this.listening) return;
+    return this.trackStop(this.endListening());
+  }
+  /** Commands given while a stop is still landing wait for it, so its summary is heard in full, first. */
+  private async trackStop(p: Promise<void>) {
+    this.stopping = p;
+    try {
+      await p;
+    } finally {
+      if (this.stopping === p) this.stopping = null;
+    }
+  }
+  private async endListening() {
     this.listening = false;
     this.log('listen-stop');
     this.emit();
@@ -446,9 +483,10 @@ export class Engine {
       await this.deps.capture?.stopDictation().catch(() => undefined);
     } else await this.deps.capture?.stopDictation(); // submits the piece in progress
     play('off');
+    const qid = this.question.id; // a command may move to another question while the pieces land
     // wait for the pieces to be transcribed and appended, but not forever: during an outage they keep retrying
     const landed = await this.settled(this.waits.landing);
-    await this.afterListening(landed);
+    await this.afterListening(landed, qid);
   }
 
   /** True once every captured piece has been appended; false if that takes longer than `ms`. */
@@ -467,6 +505,9 @@ export class Engine {
   private async ready(intent: Intent, heard: string): Promise<boolean> {
     const changes = WAITS_FOR_DICTATION.has(intent.type);
     if (!changes && !READS_DICTATION.has(intent.type)) return true; // stop, speed, help, time: at once
+    // speech the voice detector has not cut yet (it waits for a short silence) becomes a piece now, so X pressed
+    // straight after speaking acts on those words; the reply's say() resumes listening afterwards
+    if (this.listening && !this.useLive && !this.holding && !this.inCommand) await this.deps.capture?.pauseVad();
     if (await this.settled(this.waits.read)) return true;
     if (!changes) return true;
     await this.say('Still writing down your last words.');
@@ -481,26 +522,51 @@ export class Engine {
     return false;
   }
 
-  /** Say what this listening run added (or the objective answer taken), then any problems held back. */
-  private async afterListening(landed = true) {
-    this.insertAt = undefined;
+  /**
+   * Say what this listening run added (or the objective answer taken), then any problems held back. `qid` is the
+   * question listened on: if a command has moved to another question meanwhile, the summary is still about the
+   * right answer, and it is shown rather than spoken, so it never talks over the new question.
+   */
+  private async afterListening(landed = true, qid = this.question.id) {
+    // late pieces keep their "add after" place; it is dropped once everything has landed
+    if (landed) this.insertChain = undefined;
+    const q = this.paper.questions.find((x) => x.id === qid) ?? this.question;
+    const ans = this.session.answers[q.id];
     const added = this.addedThisRun
-      .map((id) => this.answer.sentences.find((s) => s.id === id))
+      .map((id) => ans.sentences.find((s) => s.id === id))
       .filter(Boolean)
       .map((s) => sentenceText(s!));
     this.commit();
+    let summary: string;
     if (this.objectiveReply !== null) {
-      const r = this.objectiveReply;
+      summary = this.objectiveReply;
       this.objectiveReply = null;
-      await this.say(r);
-    } else if (isObjective(this.question)) await this.say('Stopped. Nothing was recorded.');
-    else await this.say(added.length ? `Stopped. You added: ${added.join(' ')}` : 'Stopped. Nothing was added.');
+    } else if (isObjective(q)) summary = 'Stopped. Nothing was recorded.';
+    else summary = added.length ? `Stopped. You added: ${added.join(' ')}` : 'Stopped. Nothing was added.';
     if (!landed) this.deferred.unshift('Some of your words are still being written down. Your audio is saved, and they will be added when they arrive.');
-    if (this.deferred.length) {
-      const d = this.deferred.join(' ');
-      this.deferred = [];
-      await this.say(d, 'error');
+    if (q.id !== this.question.id) {
+      // moved on while the words landed: shown, not spoken over the new question; problems are kept, named by
+      // question, and spoken after the move's reply
+      summary = `Question ${q.number}: ${summary}`;
+      this.caption(summary);
+      this.deferred = this.deferred.map((d) => (d.startsWith('Question ') ? d : `Question ${q.number}: ${d}`));
+      return;
     }
+    await this.say(summary);
+    if (q.id !== this.question.id) return; // moved while the summary was spoken
+    await this.flushDeferred();
+  }
+  /** Speak the problems held back while the student was recording. */
+  private async flushDeferred() {
+    if (!this.deferred.length || this.listening || this.holding || this.inCommand) return;
+    const d = this.deferred.join(' ');
+    this.deferred = [];
+    await this.say(d, 'error');
+  }
+  /** Show a line in the captions without speaking it. */
+  private caption(text: string, kind: Caption['kind'] = 'say') {
+    this.captions = [...this.captions.slice(-5), { id: ++this.captionId, text, kind }];
+    this.emit();
   }
 
   // ---------- internal choice ----------
@@ -596,6 +662,9 @@ export class Engine {
       this.holdSuspended = false; // Space let go during a command: do not resume recording after it
       return;
     }
+    return this.trackStop(this.endHold());
+  }
+  private async endHold() {
     this.holding = false;
     this.settling = true;
     if (this.holdSplit) clearTimeout(this.holdSplit);
@@ -607,13 +676,14 @@ export class Engine {
     play('off');
     this.emit();
     if (clip) this.onPiece(clip, ms);
+    const qid = this.question.id;
     let landed = true;
     try {
       landed = await this.settled(this.waits.landing);
     } finally {
       this.settling = false;
     }
-    await this.afterListening(landed);
+    await this.afterListening(landed, qid);
   }
 
   /** Called by capture for each piece cut at a pause. Audio is saved before transcription. */
@@ -622,6 +692,7 @@ export class Engine {
       this.deps.live!.heardSpeech(); // VAD runs alongside browser recognition only to check it works
       return;
     }
+    if (this.session.submitted) return; // nothing is added after submitting (listening stops first)
     const piece: Piece = {
       id: newId('p'),
       questionId: this.question.id,
@@ -668,7 +739,8 @@ export class Engine {
 
   /** After an objective answer: stop listening (that speaks the reply), or speak it now if not listening. */
   private async afterObjective() {
-    if (this.objectiveReply === null || this.holding || this.settling) return; // hold to talk speaks on release
+    // hold to talk speaks on release; during a command it is spoken just before the command's reply
+    if (this.objectiveReply === null || this.holding || this.settling || this.inCommand) return;
     if (this.listening) return this.stopListening();
     const r = this.objectiveReply;
     this.objectiveReply = null;
@@ -690,7 +762,7 @@ export class Engine {
       this.session.answers = { ...this.session.answers, [q.id]: answer };
       this.history.push(label, before, { qid: q.id, answer });
       this.session.pieceOrder!.push(piece.id);
-      this.log('piece', `answer ${label}`);
+      this.log('answer', `question ${q.number}: ${answerText(q, answer)}`);
       this.objectiveReply = reply;
     };
     const refuse = (reply: string) => {
@@ -701,7 +773,7 @@ export class Engine {
     switch (kindOf(q)) {
       case 'true_false': {
         const r = readTrueFalse(heard);
-        if (r.ok) return set({ choice: r.value }, 'answer', `${ans.choice && ans.choice !== r.value ? 'Changed to' : 'Recorded:'} ${r.value}.`);
+        if (r.ok) return set({ choice: r.value, pieceId: piece.id }, 'answer', `${ans.choice && ans.choice !== r.value ? 'Changed to' : 'Recorded:'} ${r.value}.`);
         return refuse(r.reason === 'both'
           ? `I heard both true and false: "${said}". Nothing was recorded. Say just true, or just false.`
           : `I heard "${said}". Nothing was recorded. Say just true, or just false.`);
@@ -712,7 +784,7 @@ export class Engine {
         const name = (i: number) => `option ${optionLetter(i)}, ${opts[i]}`;
         if (r.ok) {
           const letter = optionLetter(r.index);
-          return set({ choice: letter }, 'answer', `${ans.choice && ans.choice !== letter ? 'Changed to' : 'Recorded:'} ${name(r.index)}.`);
+          return set({ choice: letter, pieceId: piece.id }, 'answer', `${ans.choice && ans.choice !== letter ? 'Changed to' : 'Recorded:'} ${name(r.index)}.`);
         }
         if (r.reason === 'conflict') {
           return refuse(`You said option ${optionLetter(r.said)}, but "${opts[r.matches]}" is option ${optionLetter(r.matches)}. Nothing was recorded. Say just one option.`);
@@ -732,10 +804,13 @@ export class Engine {
         if (at < 0) return refuse('All the blanks are filled. Nothing was changed. To change one, hold C and say blank and its number, for example blank 1.');
         blanks[at] = words;
         this.blankTarget = undefined;
+        this.lastBlank[q.id] = at;
         const next = blanks.findIndex((b) => !b.trim());
         const label = n > 1 ? `Blank ${at + 1}: ${words}.` : `Recorded: ${words}.`;
         const tail = next >= 0 ? ` Next, blank ${next + 1}.` : ` It now reads: ${fillSentence(q, blanks)}`;
-        return set({ blanks }, 'answer', label + tail);
+        const blankPieces = Array.from({ length: n }, (_, k) => ans.blankPieces?.[k] ?? '');
+        blankPieces[at] = piece.id;
+        return set({ blanks, blankPieces }, 'answer', label + tail);
       }
     }
   }
@@ -762,6 +837,8 @@ export class Engine {
         // same audio cannot help, so stop, keep the audio for the supervisor, and say so
         if ((e instanceof ClipError && attempt >= 1) || (!(e instanceof NetworkError) && !(e instanceof ClipError) && attempt > 6)) {
           piece.gaveUp = true;
+          this.log('piece-failed', `${Math.round(piece.durationMs / 1000)} s of audio`);
+          this.commit();
           this.notify('One part of your answer could not be written down. Its audio is saved for the supervisor. Please say it again.');
           return null;
         }
@@ -776,18 +853,22 @@ export class Engine {
 
   private appendTranscript(piece: Piece, raw: string) {
     if (this.session.pieceOrder!.includes(piece.id)) return; // already appended (a second transcription of the same audio)
-    this.pendingReplace = null; // new words: a replace still waiting for its sentence number no longer applies
-    this.lastChoice = null;
     const pq = this.paper.questions.find((q) => q.id === piece.questionId);
-    if (pq && isObjective(pq)) return this.takeObjective(piece, pq, raw);
+    if (pq && isObjective(pq)) {
+      this.lastChoice = null;
+      return this.takeObjective(piece, pq, raw);
+    }
     const text = cleanText(raw);
     piece.text = text;
-    if (!text) return;
+    if (!text) return; // noise: nothing changes, so a waiting replace still applies
+    this.pendingReplace = null; // new words: a replace still waiting for its sentence number no longer applies
+    this.lastChoice = null;
     const ans = this.session.answers[piece.questionId];
     const before: Snap = { qid: piece.questionId, answer: ans };
-    const { answer, added } = appendPiece(ans, piece.id, text, { insertAt: this.insertAt, breakKind: this.nextBreak });
+    const insertAt = piece.questionId === this.question.id ? this.insertIndex(ans) : undefined;
+    const { answer, added } = appendPiece(ans, piece.id, text, { insertAt, breakKind: this.nextBreak });
     this.nextBreak = undefined;
-    if (this.insertAt !== undefined) this.insertAt += added.length;
+    if (insertAt !== undefined) this.insertChain!.push(...added.map((n) => answer.sentences[n - 1].id));
     this.session.answers = { ...this.session.answers, [piece.questionId]: answer };
     this.history.push('dictation', before, { qid: piece.questionId, answer });
     this.session.pieceOrder!.push(piece.id);
@@ -796,6 +877,21 @@ export class Engine {
       if (id && !this.addedThisRun.includes(id)) this.addedThisRun.push(id);
     }
     this.log('piece', `${wordCount(text)} words`);
+  }
+
+  /**
+   * Where "add after sentence N" puts the next words: after the latest sentence of the insert chain that is still
+   * in the answer (the anchor, or a sentence inserted since). If they are all gone, at the end.
+   */
+  private insertIndex(ans: Answer): number | undefined {
+    if (!this.insertChain) return undefined;
+    for (let i = this.insertChain.length - 1; i >= 0; i--) {
+      const id = this.insertChain[i];
+      if (id === null) return 0;
+      const k = ans.sentences.findIndex((s) => s.id === id);
+      if (k >= 0) return k + 1;
+    }
+    return undefined;
   }
 
   /** Restore pieces whose audio was saved but whose text never arrived (refresh, crash, offline). */
@@ -824,15 +920,20 @@ export class Engine {
   async commandDown() {
     if (this.inCommand) return;
     const fromHold = this.holding;
-    if (fromHold) await this.suspendHold();
     // pre-roll only covers time since Swarlekh last spoke, so its own voice is never sent as part of a command
     // (nor the student's dictation, when C is pressed in the middle of a hold)
     const preRollMs = this.speaking || fromHold ? 0 : performance.now() - this.lastSpeechEnd;
     this.deps.tts.stop();
     this.speaking = false;
+    // in command mode at once, before anything is awaited: a quick tap's release (commandUp) always finds it
     this.inCommand = true;
     this.commandDownAt = performance.now();
     this.emit();
+    this.commandStart = this.startCommandRecording(fromHold, preRollMs);
+    await this.commandStart;
+  }
+  private async startCommandRecording(fromHold: boolean, preRollMs: number) {
+    if (fromHold) await this.suspendHold();
     if (this.useLive) {
       this.deps.live!.stop();
       this.deps.live!.onBroken = () => void this.liveBroken();
@@ -872,8 +973,10 @@ export class Engine {
 
   async commandUp() {
     if (!this.inCommand) return;
+    await this.commandStart; // released while recording was still starting: finish once it has
     try {
-      await this.finishCommand();
+      if (this.inCommand) await this.finishCommand(); // false if recording could not start (already said)
+      await this.resumeIfListening();
     } finally {
       if (this.holdSuspended) {
         this.holdSuspended = false; // Space is still held: carry on recording
@@ -887,16 +990,20 @@ export class Engine {
     if (this.useLive) {
       const text = await this.deps.live!.stopCommand();
       this.inCommand = false;
+      await this.heldBack();
       await this.runCommandText(text);
       if (this.listening && this.useLive) this.startLive();
+      await this.flushDeferred();
       return;
     }
     const clip = this.deps.capture ? await this.deps.capture.stopCommand() : null;
     if (!clip || !this.deps.stt) {
       this.inCommand = false;
       this.emit();
+      await this.heldBack();
       if (!this.deps.stt) await this.say('Speech recognition is not set up. Type the command in the command box.', 'error');
       else await this.say('I did not hear a command.');
+      await this.flushDeferred();
       return;
     }
     let text = '';
@@ -908,14 +1015,30 @@ export class Engine {
     } catch (e) {
       this.inCommand = false;
       this.emit();
+      await this.heldBack();
       await this.say(
         e instanceof KeyNotSetError ? keyProblem(e.message) : 'I could not reach speech recognition. Try again.',
         'error',
       );
+      await this.flushDeferred();
       return;
     }
     this.inCommand = false;
+    await this.heldBack();
     await this.runCommandText(text);
+    await this.flushDeferred();
+  }
+  /**
+   * What was held back while C was held is said before the command's reply: an answer taken meanwhile
+   * ("Recorded: option B"), the summary of a stop that landed meanwhile, and any problems.
+   */
+  private async heldBack() {
+    await this.afterObjective();
+    await this.flushDeferred();
+  }
+  /** Listening, but the voice detector was left paused (a command that says nothing, such as "stop"): resume it. */
+  private async resumeIfListening() {
+    if (this.listening && !this.useLive && !this.holding && !this.inCommand && !this.speaking && !this.halted) await this.deps.capture?.resumeVad();
   }
 
   private async liveBroken() {
@@ -939,13 +1062,13 @@ export class Engine {
         this.pendingReplace = null;
         return this.feedback(heard, 'Cancelled. Nothing changed.', false);
       }
-      const n = tokens.map((_, i) => readNumber(tokens, i)).find(Boolean);
+      const n = sentenceNumberReply(tokens);
       if (n) {
         if (this.session.submitted) return this.submittedReply(heard);
         if (!(await this.ready({ type: 'replace', from: '', to: '' }, heard))) return;
         const pending = this.pendingReplace;
         this.pendingReplace = null;
-        if (!pending) return; // dropped while waiting (new dictation landed)
+        if (!pending) return this.feedback(heard, 'New words came in while I waited, so the replace was not done. Say it again.', false);
         return this.edit(heard, 'replace', () => withReadBack(replaceText(this.answer, pending.from, pending.to, n.value)));
       }
     }
@@ -997,9 +1120,24 @@ export class Engine {
     return this.language === 'en-IN' || this.language === 'hi-IN';
   }
 
-  async execute(intent: Intent, heard: string = intent.type) {
+  async execute(intent: Intent, heard: string = intent.type): Promise<void> {
     if (this.session.submitted && CHANGES_ANSWERS.has(intent.type)) return this.submittedReply(heard, intent.type === 'submit' || intent.type === 'confirm');
+    if (this.holding && (WAITS_FOR_DICTATION.has(intent.type) || READS_DICTATION.has(intent.type))) {
+      // a key (X, or a button) pressed while Space is held: the words so far become a piece first, so the
+      // command acts on them; recording carries on afterwards if Space is still held
+      await this.suspendHold();
+      try {
+        return await this.execute(intent, heard);
+      } finally {
+        if (this.holdSuspended) {
+          this.holdSuspended = false;
+          if (!this.session.submitted) await this.holdDown();
+        }
+      }
+    }
     if (!(await this.ready(intent, heard))) return;
+    // a stop still landing (Space just pressed or let go, or an answer that stopped listening) is reported first
+    if (this.stopping && (WAITS_FOR_DICTATION.has(intent.type) || READS_DICTATION.has(intent.type))) await this.stopping;
     // read after the wait: pieces that just landed are part of the answer
     const a = this.answer;
     const S = a.sentences;
@@ -1090,7 +1228,7 @@ export class Engine {
       }
       case 'add_after': {
         if (intent.n < 0 || intent.n > S.length) return this.feedback(heard, noSuchSentence(a, intent.n), false);
-        this.insertAt = intent.n;
+        this.insertChain = [intent.n === 0 ? null : S[intent.n - 1].id];
         return this.feedback(heard, `New dictation will go after sentence ${intent.n}. Press Space to dictate.`, false);
       }
       case 'new_paragraph':
@@ -1107,14 +1245,16 @@ export class Engine {
           intent.type === 'next_question' ? this.session.currentQuestion + 1 :
           intent.type === 'prev_question' ? this.session.currentQuestion - 1 : intent.n - 1;
         if (target < 0 || target >= n) {
-          return this.feedback(heard, intent.type === 'next_question' ? 'This is the last question.' : intent.type === 'prev_question' ? 'This is the first question.' : `There is no question ${target + 1}. The paper has ${n} questions.`, false);
+          return this.feedback(heard, intent.type === 'next_question' ? LAST_QUESTION : intent.type === 'prev_question' ? FIRST_QUESTION : `There is no question ${target + 1}. The paper has ${n} questions.`, false);
         }
         if (this.listening) await this.stopListening();
         this.session.currentQuestion = target;
-        this.insertAt = undefined;
+        this.insertChain = undefined;
         this.blankTarget = undefined;
+        this.nextBreak = undefined;
         this.log('nav', String(target + 1));
-        return this.feedback(heard, this.describeQuestion(target), false);
+        await this.feedback(heard, this.describeQuestion(target), false);
+        return this.flushDeferred(); // problems held back from the question just left (named by question)
       }
       case 'repeat_question':
         return this.feedback(heard, this.describeQuestion(this.session.currentQuestion), false);
@@ -1150,6 +1290,7 @@ export class Engine {
         return this.chooseAlternative(intent.n === undefined ? this.session.currentQuestion : intent.n - 1, heard);
       case 'confirm':
         if (!this.pendingSubmit) return this.feedback(heard, 'There is nothing to confirm.', false);
+        if (this.listening) await this.stopListening(); // the microphone is off before the paper is handed in
         this.pendingSubmit = false;
         this.session.submitted = true;
         this.log('submit');
@@ -1163,7 +1304,7 @@ export class Engine {
         return this.feedback(heard, /[\u0900-\u097F]/.test(heard) ? HELP_HI : heard.toLowerCase().includes('what') ? HELP_FULL.join(' ') : HELP_SHORT, false);
       case 'stop':
         this.stopSpeech();
-        return;
+        return this.resumeIfListening();
       case 'speech_faster':
         return this.changeRate(1, heard);
       case 'speech_slower':
@@ -1197,13 +1338,17 @@ export class Engine {
         let removed: string;
         if (kind === 'fill_blank') {
           const blanks = [...(a.blanks ?? [])];
-          const last = blanks.map((b, k) => (b?.trim() ? k : -1)).filter((k) => k >= 0).pop()!;
+          // the blank answered last (if it still has words), otherwise the last filled one
+          const latest = this.lastBlank[q.id];
+          const last = latest !== undefined && blanks[latest]?.trim() ? latest : blanks.map((b, k) => (b?.trim() ? k : -1)).filter((k) => k >= 0).pop()!;
           removed = `blank ${last + 1}, ${blanks[last]}`;
           blanks[last] = '';
-          next = { ...a, blanks };
+          const blankPieces = [...(a.blankPieces ?? [])];
+          if (blankPieces[last]) blankPieces[last] = '';
+          next = { ...a, blanks, ...(a.blankPieces ? { blankPieces } : {}) };
         } else {
           removed = current()!;
-          next = { ...a, choice: undefined };
+          next = { ...a, choice: undefined, pieceId: undefined };
         }
         return this.edit(heard, 'scratch', () => ({ answer: next, changed: true, say: `Removed: ${removed}. Say undo to bring it back.` }));
       }
@@ -1257,6 +1402,10 @@ export class Engine {
   }
 }
 
+/** Said when there is no question to move to (arrow keys and voice alike). */
+const FIRST_QUESTION = 'There is no question before this one.';
+const LAST_QUESTION = 'The question paper ends after this question.';
+
 /** Waits for dictation still being written down (ms): before any command; before a change; when listening stops. */
 const READ_WAIT_MS = 3000;
 const EDIT_WAIT_MS = 12000;
@@ -1264,11 +1413,35 @@ const LANDING_WAIT_MS = 15000;
 /** Commands that act on the dictated text, so they must not run before the pieces before them have landed. */
 const WAITS_FOR_DICTATION = new Set<Intent['type']>([
   'scratch', 'delete_sentence', 'delete_last', 'replace', 'undo', 'redo', 'add_after', 'confirm',
+  // these decide where the next words go, so the words spoken before them must land first
+  'new_paragraph', 'new_point', 'goto_blank',
 ]);
-/** Commands that read the answer: they wait briefly, so words just spoken are included. */
+/** Commands that read the answer or move: they wait briefly, so words just spoken are included first. */
 const READS_DICTATION = new Set<Intent['type']>([
   'read_sentence', 'read_last', 'read_from', 'read_answer', 'read_back', 'spell', 'word_count', 'unanswered', 'submit', 'choose_question',
+  'next_question', 'prev_question', 'goto_question', 'repeat_question',
 ]);
+
+/**
+ * The reply to "which sentence?" after a replace: the number after "sentence" / "line" / "वाक्य" if there is one
+ * ("for sentence 2" is 2, not 4); otherwise the last exact number; a sound-alike ("to", "for") only on its own.
+ */
+function sentenceNumberReply(tokens: string[]) {
+  const nums = tokens.map((_, i) => readNumber(tokens, i));
+  for (let i = 0; i < tokens.length; i++) {
+    if (!['sentence', 'line', 'वाक्य', 'लाइन'].includes(tokens[i])) continue;
+    const j = tokens[i + 1] === 'number' || tokens[i + 1] === 'नंबर' ? i + 2 : i + 1;
+    if (nums[j]) return nums[j];
+    if (tokens[i] === 'वाक्य' && nums[i - 1]) return nums[i - 1]; // "दो वाक्य"
+  }
+  // "the second one": "one" is a filler when another number is there
+  const exact = nums.filter((n, i) => n?.exact && tokens[i] !== 'one');
+  if (exact.length) return exact[0];
+  const one = nums.find((n) => n?.exact);
+  if (one) return one;
+  const any = nums.filter(Boolean);
+  return any.length === 1 && tokens.length <= 2 ? any[0] : null;
+}
 /** Commands refused once the paper is submitted. */
 const CHANGES_ANSWERS = new Set<Intent['type']>([
   'scratch', 'delete_sentence', 'delete_last', 'replace', 'undo', 'redo', 'add_after', 'new_paragraph', 'new_point',

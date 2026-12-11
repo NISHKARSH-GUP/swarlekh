@@ -45,7 +45,11 @@ export function freshSession(paper: Paper): SessionState {
 export async function bootEngine(opts: { paperId?: string; sessionId?: string; mock?: boolean; fresh?: boolean }) {
   const health = await getHealth();
   const paperId = opts.paperId ?? new URLSearchParams(window.location.search).get('paper') ?? 'sample-science';
-  const paper: Paper = await (await fetch(`/api/papers/${paperId}`)).json();
+  const res = await fetch(`/api/papers/${paperId}`);
+  const body = await res.json().catch(() => ({}));
+  // a missing or unreadable paper says so, instead of failing later with a programming error
+  if (!res.ok) throw new Error(body?.message ?? (res.status === 404 ? 'This paper was not found. Ask the supervisor for the right link.' : 'The paper could not be loaded.'));
+  const paper: Paper = body;
 
   // restore: explicit id → local → server; newer copy wins
   let saved = null as ReturnType<typeof loadLocal>;
