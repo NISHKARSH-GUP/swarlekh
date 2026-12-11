@@ -147,11 +147,26 @@ export function recordChanges(session: SessionState, questions: Questions, kind:
 
 const paperDigest = (ids: string[], digestOf: (id: string) => string) => sha256(JSON.stringify(ids.map(digestOf)));
 
-/** Record any pending changes, then a `submit` entry over all question digests. */
+/** Choice groups are recorded under this id prefix, so they never collide with a question id. */
+const CHOICE = 'choice:';
+const choiceDigest = (qid: string | undefined) => sha256(qid ?? '');
+const choicesCanon = (c: SessionState['choices']) => JSON.stringify(Object.entries(c ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
+
+/** Record the student's choice of which alternative is marked (internal choice; DECISIONS #47). */
+export function recordChoice(session: SessionState, group: string, qid: string | undefined, t: number): AuditEntry {
+  return append(session, 'choice', CHOICE + group, choiceDigest(qid), t);
+}
+
+/**
+ * Record any pending changes, then a `submit` entry over all question digests (and, when the student made any
+ * choices between alternatives, those choices too; papers without choices keep the earlier digest form).
+ */
 export function recordSubmit(session: SessionState, questions: Questions, t: number): AuditEntry {
   recordChanges(session, questions, 'change', t);
   const ids = idsOf(questions);
-  return append(session, 'submit', '*', paperDigest(ids, (id) => cachedDigest(session.answers[id])), t);
+  const answers = paperDigest(ids, (id) => cachedDigest(session.answers[id]));
+  const digest = Object.keys(session.choices ?? {}).length ? sha256(answers + choicesCanon(session.choices)) : answers;
+  return append(session, 'submit', '*', digest, t);
 }
 
 /** "7F3A-91C2-0B4D": the first 12 hex digits of a hash, for reading aloud or writing down. */
@@ -201,11 +216,21 @@ export function verifyAudit(questions: Questions, session: SessionState): AuditR
       problems.push(`The answer to question ${labelOf(questions, i)} does not match its last recorded version.`);
     }
   });
+  // choices between alternatives must match their last recorded version too
+  const recordedChoice = new Map<string, string>();
+  for (const e of chain) if (e.qid.startsWith(CHOICE)) recordedChoice.set(e.qid.slice(CHOICE.length), e.digest);
+  const groups = new Set([...recordedChoice.keys(), ...Object.keys(session.choices ?? {})]);
+  for (const g of groups) {
+    if (choiceDigest(session.choices?.[g]) !== (recordedChoice.get(g) ?? choiceDigest(undefined))) {
+      const nums = Array.isArray(questions) ? [] : questions.questions.filter((q) => q.choiceGroup === g).map((q) => q.number);
+      problems.push(`The choice between ${nums.length ? `questions ${nums.join(' and ')}` : 'alternatives'} does not match its last recorded version.`);
+    }
+  }
   if (session.submitted && lastSubmit < 0) problems.push('The session is marked submitted but the record has no submit entry.');
   problems.push(...breakProblems);
   const head = chain.length ? chain[chain.length - 1].hash : '';
   const changesAfterSubmit = lastSubmit < 0 ? 0 : chain.slice(lastSubmit + 1).filter((e) => e.kind !== 'submit').length;
-  const changes = chain.filter((e) => e.kind !== 'submit').length;
+  const changes = chain.filter((e) => e.kind !== 'submit' && e.kind !== 'choice').length;
   return { ok: problems.length === 0, recorded: true, entries: chain.length, changes, head, code: shortCode(head), problems, changesAfterSubmit };
 }
 

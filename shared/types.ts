@@ -79,7 +79,7 @@ export interface LogEvent {
   t: number;
   type:
     | 'listen-start' | 'listen-stop' | 'piece' | 'command' | 'command-unmatched'
-    | 'edit' | 'speak-start' | 'speak-end' | 'nav' | 'submit';
+    | 'edit' | 'speak-start' | 'speak-end' | 'nav' | 'submit' | 'choose';
   detail?: string;
 }
 
@@ -101,6 +101,8 @@ export interface SessionState {
   speechRate?: number; // reading speed chosen by the student (1 = normal), applied on playback
   holdToTalk?: boolean; // record only while Space is held (noisy rooms), instead of listening for pauses
   review?: { uncorrectedErrors?: number; note?: string }; // entered by a supervisor after reading the sheet
+  /** Internal choice: for each choice group, the question the student chose to be marked (shared/choice.ts). */
+  choices?: Record<string, string>;
   audit?: AuditEntry[]; // tamper-evident record of every answer change (shared/audit.ts)
   /** Server-owned: saves whose record did not continue the stored one. Never taken from the client. */
   integrity?: { breaks: { at: number; storedLength: number; receivedLength: number }[] };

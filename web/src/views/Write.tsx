@@ -8,6 +8,7 @@ import { isObjective, kindOf, optionLetter, answerText, blankCount } from '../..
 import { KEYS } from '../config/keys';
 import { LANGUAGES, type LanguageCode } from '../../../shared/types';
 import { getBrowserKey } from '../speech/browser-key';
+import { alternativesOf, choiceNote, choiceStatus } from '../../../shared/choice';
 
 const STATE_LABEL: Record<UiState, string> = {
   idle: 'Idle',
@@ -234,6 +235,7 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
           </p>
           <p className="question-text">{q.text}</p>
           {isObjective(q) && <ObjectiveChoices engine={engine} />}
+          {q.choiceGroup && <ChoiceBox engine={engine} />}
         </section>
 
         <section className="sheet" aria-label="Answer">
@@ -385,6 +387,28 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
         {/* The tool speaks for itself, so captions are not a live region (avoids double speech with a screen reader). */}
         <p className={`cap-text ${lastCaption?.kind === 'error' ? 'err' : ''}`} data-testid="caption">{lastCaption?.text ?? '—'}</p>
       </footer>
+    </div>
+  );
+}
+
+/** Internal choice: "Either this or question 6", where the student stands, and a button to choose this one. */
+function ChoiceBox({ engine }: { engine: Engine }) {
+  const qs = engine.paper.questions;
+  const i = engine.session.currentQuestion;
+  const q = qs[i];
+  const others = alternativesOf(qs, q).map((o) => o.number);
+  const note = choiceNote(qs, engine.session.answers, engine.session.choices, q);
+  const chosen = choiceStatus(qs, engine.session.answers, engine.session.choices, q) === 'chosen';
+  return (
+    <div className="choice-box" data-testid="choice-box">
+      <p>
+        <strong>Either this or question {others.join(' or ')}.</strong> Only one is marked.{note ? ` ${note}` : ''}
+      </p>
+      {!chosen && (
+        <button type="button" className="btn small" onClick={() => void engine.chooseAlternative(i, 'button')}>
+          Mark this question, not question {others.join(' or ')}
+        </button>
+      )}
     </div>
   );
 }

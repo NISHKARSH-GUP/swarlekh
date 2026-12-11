@@ -15,7 +15,8 @@ import { KeyNotSetError, NetworkError, type SttProvider } from '../speech/stt';
 import { nextRate, type TtsProvider } from '../speech/tts';
 import { play, setRecordingPulse } from '../speech/sounds';
 import type { BrowserLiveStt } from '../speech/browser-stt';
-import { recordChanges, recordSubmit } from '../../../shared/audit';
+import { recordChanges, recordSubmit, recordChoice } from '../../../shared/audit';
+import { alternativesOf, choiceProblems, unansweredUnits, units, unitsAnswered } from '../../../shared/choice';
 import {
   kindOf, isObjective, isAnswered, answerText, fillSentence, blankCount, blankWords, optionLetter, objectiveKeyterms, readTrueFalse, readMcq,
 } from '../../../shared/objective';
@@ -315,7 +316,7 @@ export class Engine {
   }
 
   describeQuestion(i: number) {
-    return describeQuestion(this.paper.questions, i);
+    return describeQuestion(this.paper.questions, i, { answers: this.session.answers, choices: this.session.choices });
   }
 
   /** Ask the voice to prepare what will certainly be said soon: the welcome and every question. */
@@ -407,6 +408,30 @@ export class Engine {
       this.deferred = [];
       await this.say(d, 'error');
     }
+  }
+
+  // ---------- internal choice ----------
+  /**
+   * Choose which alternative of a choice ("OR") is marked (DECISIONS #47). Nothing is deleted: the other
+   * alternative keeps its answer and is shown as not chosen. The choice goes into the answer record.
+   */
+  async chooseAlternative(index: number, heard = 'choose') {
+    const qs = this.paper.questions;
+    const q = qs[index];
+    if (!q) return this.feedback(heard, `There is no question ${index + 1}. The paper has ${qs.length} questions.`, false);
+    if (!q.choiceGroup) return this.feedback(heard, `Question ${q.number} is not a choice between questions, so there is nothing to choose. Nothing was changed.`, false);
+    const others = alternativesOf(qs, q);
+    const otherNums = others.map((o) => o.number).join(' or ');
+    if (this.session.choices?.[q.choiceGroup] === q.id) return this.feedback(heard, `Question ${q.number} is already chosen to be marked.`, false);
+    this.session.choices = { ...this.session.choices, [q.choiceGroup]: q.id };
+    this.log('choose', String(q.number));
+    recordChoice(this.session, q.choiceGroup, q.id, this.now());
+    const keptOthers = others.filter((o) => isAnswered(o, this.session.answers[o.id])).map((o) => o.number);
+    let say = `Question ${q.number} will be marked, not question ${otherNums}.`;
+    if (keptOthers.length) say += ` Your answer to question ${keptOthers.join(' and ')} is kept, but will not be marked.`;
+    if (!isAnswered(q, this.session.answers[q.id])) say += ` Question ${q.number} has no answer yet.`;
+    say += ` To change this, say mark question ${others[0].number}.`;
+    return this.feedback(heard, say, false);
   }
 
   // ---------- hold to talk ----------
@@ -929,16 +954,26 @@ export class Engine {
         return this.feedback(heard, `${w} word${w === 1 ? '' : 's'} in this answer.${lim}`, false);
       }
       case 'unanswered': {
-        const un = this.paper.questions.filter((q) => !isAnswered(q, this.session.answers[q.id])).map((q) => q.number);
+        // a choice between alternatives counts once: "question 5 or 6"
+        const un = unansweredUnits(this.paper.questions, this.session.answers);
         return this.feedback(heard, un.length ? `Unanswered: question${un.length > 1 ? 's' : ''} ${un.join(', ')}.` : 'All questions have an answer.', false);
       }
       case 'submit': {
         if (this.listening) await this.stopListening();
-        const un = this.paper.questions.filter((q) => !isAnswered(q, this.session.answers[q.id])).length;
-        const words = this.paper.questions.reduce((t, q) => t + answerWords(this.session.answers[q.id]), 0);
+        const qs = this.paper.questions;
+        const total = units(qs).length;
+        const done = unitsAnswered(qs, this.session.answers);
+        const words = qs.reduce((t, q) => t + answerWords(this.session.answers[q.id]), 0);
+        const problems = choiceProblems(qs, this.session.answers, this.session.choices);
         this.pendingSubmit = true;
-        return this.feedback(heard, `You answered ${this.paper.questions.length - un} of ${this.paper.questions.length} questions, ${words} words in total. Say confirm to submit, or cancel to keep writing.`, false);
+        return this.feedback(
+          heard,
+          `You answered ${done} of ${total} questions, ${words} words in total.${problems.length ? ` ${problems.join(' ')}` : ''} Say confirm to submit, or cancel to keep writing.`,
+          false,
+        );
       }
+      case 'choose_question':
+        return this.chooseAlternative(intent.n === undefined ? this.session.currentQuestion : intent.n - 1, heard);
       case 'confirm':
         if (!this.pendingSubmit) return this.feedback(heard, 'There is nothing to confirm.', false);
         this.pendingSubmit = false;

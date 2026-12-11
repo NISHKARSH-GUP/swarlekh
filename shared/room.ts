@@ -1,7 +1,7 @@
 // Exam-room view: one small summary per session, so the supervisor's page can poll without fetching whole logs.
 import type { LogEvent, Paper, SessionState } from './types';
 import { answerWords } from './document';
-import { isAnswered } from './objective';
+import { units, unitsAnswered } from './choice';
 
 /** No candidate activity for longer than this counts as idle. */
 export const IDLE_AFTER_MS = 2 * 60 * 1000;
@@ -13,6 +13,8 @@ export interface RoomSummary {
   paperTitle: string;
   currentQuestion: number; // 1-based
   questions: number;
+  /** Questions to answer: a choice between alternatives counts once. */
+  toAnswer: number;
   answered: number;
   words: number;
   submitted: boolean;
@@ -39,6 +41,7 @@ export function describeEvent(e: LogEvent): string {
     case 'edit': return d ? `Edited: ${d.replace(/_/g, ' ')}` : 'Edited';
     case 'nav': return d ? `Moved to question ${d}` : 'Moved to another question';
     case 'submit': return 'Submitted';
+    case 'choose': return d ? `Chose question ${d} to be marked` : 'Chose a question to be marked';
     case 'speak-start': return 'Swarlekh speaking';
     case 'speak-end': return 'Swarlekh finished speaking';
   }
@@ -69,7 +72,8 @@ export function roomSummary(paper: Paper | null, s: SessionState, now: number): 
     paperTitle: paper?.title ?? s.paperId,
     currentQuestion: s.currentQuestion + 1,
     questions: qs.length,
-    answered: qs.filter((q) => isAnswered(q, s.answers[q.id])).length,
+    toAnswer: units(qs).length,
+    answered: unitsAnswered(qs, s.answers),
     words: qs.reduce((n, q) => n + (s.answers[q.id] ? answerWords(s.answers[q.id]) : 0), 0),
     submitted: s.submitted,
     startedAt,

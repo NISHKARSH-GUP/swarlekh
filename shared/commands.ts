@@ -32,7 +32,9 @@ export type Intent =
   | { type: 'speech_faster' }
   | { type: 'speech_slower' }
   | { type: 'speech_normal' }
-  | { type: 'goto_blank'; n: number };
+  | { type: 'goto_blank'; n: number }
+  /** Internal choice: which alternative is marked. Without n: the current question. */
+  | { type: 'choose_question'; n?: number };
 
 export type IntentType = Intent['type'];
 
@@ -87,6 +89,7 @@ const HINDI: Template[] = [
   ...T('stop', 'रुको', 'रुक जाओ', 'बस', 'चुप', 'बंद करो', 'पढ़ना बंद करो'),
   ...T('speech_faster', 'तेज़ बोलो', 'तेज़ पढ़ो', 'जल्दी बोलो', 'जल्दी पढ़ो', 'और तेज़', 'तेज़'),
   ...T('speech_slower', 'धीरे बोलो', 'धीरे पढ़ो', 'और धीरे', 'धीरे', 'आराम से बोलो', 'आराम से पढ़ो'),
+  ...T('choose_question', 'प्रश्न {n} चुनो', 'सवाल {n} चुनो', '{n} प्रश्न चुनो', '{n} सवाल चुनो', 'प्रश्न {n} जांचो', 'यह प्रश्न चुनो', 'यह सवाल चुनो', 'इसे चुनो', 'यही चुनो'),
   ...T('goto_blank', 'रिक्त स्थान {n}', 'खाली जगह {n}', 'रिक्त स्थान {n} भरो', 'खाली जगह {n} भरो', 'ब्लैंक {n}'),
   ...T('speech_normal', 'सामान्य गति', 'सामान्य गति से बोलो', 'सामान्य गति से पढ़ो', 'normal speed', 'नॉर्मल'),
 ];
@@ -101,6 +104,7 @@ const TRANSLIT: Record<string, string> = {
   'पैराग्राफ': 'paragraph', 'न्यू': 'new', 'पॉइंट': 'point', 'पॉइन्ट': 'point', 'प्वाइंट': 'point', 'टाइम': 'time', 'लेफ्ट': 'left',
   'वर्ड': 'word', 'वर्ड्स': 'words', 'काउंट': 'count', 'स्पेल': 'spell', 'गो': 'go', 'टू': 'to', 'बैक': 'back',
   'फास्टर': 'faster', 'स्लोअर': 'slower', 'स्पीड': 'speed', 'नॉर्मल': 'normal', 'नंबर': 'number', 'संख्या': 'number',
+  'मार्क': 'mark', 'चूज': 'choose', 'चूज़': 'choose', 'सेलेक्ट': 'select', 'सिलेक्ट': 'select', 'दिस': 'this', 'वन': 'one',
 };
 
 /** One spelling for Devanagari variants: precomposed or combining nukta, chandrabindu or anusvara. */
@@ -138,6 +142,9 @@ const TEMPLATES: Template[] = [
   ...T('stop', 'stop', 'stop reading', 'quiet', 'silence'),
   ...T('speech_faster', 'faster', 'speak faster', 'read faster', 'talk faster', 'go faster', 'speed up', 'faster please', 'more faster'),
   ...T('speech_slower', 'slower', 'speak slower', 'read slower', 'talk slower', 'go slower', 'slow down', 'speak slowly', 'read slowly'),
+  // internal choice: which of two alternatives is marked ("mark" as in marking, never "mark" a word)
+  ...T('choose_question', 'mark question {n}', 'choose question {n}', 'select question {n}', 'pick question {n}', 'i choose question {n}', 'mark question {n} for marking',
+    'mark this question', 'choose this question', 'select this question', 'mark this one', 'choose this one', 'i choose this one', 'i choose this question'),
   ...T('goto_blank', 'blank {n}', 'go to blank {n}', 'fill blank {n}', 'change blank {n}', 'answer blank {n}', 'blank number {n}'),
   ...T('speech_normal', 'normal speed', 'reset speed', 'normal pace', 'speak normally', 'read normally', 'normal speed please'),
   ...HINDI,
@@ -165,7 +172,7 @@ const SOUNDALIKES: Record<string, string> = {
   // Hindi: polite and plural verb forms map to the familiar form used in the templates (keys are folded)
   'पढिए': 'पढो', 'पढें': 'पढो', 'पढिये': 'पढो', 'पढना': 'पढो', 'करिए': 'करो', 'कीजिए': 'करो', 'करें': 'करो', 'करिये': 'करो',
   'मिटाइए': 'मिटाओ', 'मिटाएं': 'मिटाओ', 'मिटाओं': 'मिटाओ', 'हटाइए': 'हटाओ', 'हटाएं': 'हटाओ', 'जाइए': 'जाओ', 'जाएं': 'जाओ', 'चलो': 'जाओ',
-  'दोहराइए': 'दोहराओ', 'दोहराएं': 'दोहराओ', 'दोहराना': 'दोहराओ', 'जोडिए': 'जोडो', 'जोडें': 'जोडो', 'लिखिए': 'लिखो', 'लिखें': 'लिखो',
+  'दोहराइए': 'दोहराओ', 'दोहराएं': 'दोहराओ', 'दोहराना': 'दोहराओ', 'जोडिए': 'जोडो', 'जोडें': 'जोडो', 'लिखिए': 'लिखो', 'लिखें': 'लिखो', 'चुनिए': 'चुनो', 'चुनें': 'चुनो', 'चुन': 'चुनो',
   'खोलिए': 'खोलो', 'खोलें': 'खोलो', 'दिखाइए': 'दिखाओ', 'रुकिए': 'रुको', 'रुकें': 'रुको', 'लाइए': 'लाओ', 'लाएं': 'लाओ',
   'दीजिए': 'दो', 'दें': 'दो', 'गिनिए': 'गिनो', 'बोलिए': 'बोलो', 'बोलें': 'बोलो',
   'आखरी': 'आखिरी', 'आख़िरी': 'आखिरी', 'अखिरी': 'आखिरी', 'प्रशन': 'प्रश्न', 'परश्न': 'प्रश्न', 'सवालों': 'सवाल', 'उतर': 'उत्तर', 'वाकय': 'वाक्य',
@@ -255,7 +262,7 @@ function tryTemplate(tpl: Template, tokens: string[]): Attempt | null {
   if (i !== tokens.length) return null; // unexplained words → not this template
   const score = total / pat.length;
   const intent = { type: tpl.intent, ...(n !== undefined ? { n } : {}), ...(w !== undefined ? { word: w } : {}) } as Intent;
-  if ('n' in intent && (intent.n < 1 || intent.n > 999)) return null;
+  if ('n' in intent && intent.n !== undefined && (intent.n < 1 || intent.n > 999)) return null;
   return { intent, score };
 }
 
@@ -314,7 +321,8 @@ function matchOne(raw: string): MatchResult {
     const guess = first ? TEMPLATES.find((tpl) => wordScore(first, tpl.pattern.split(' ')[0]) > 0)?.intent : undefined;
     return { ok: false, heard, reason: 'no_match', suggestion: guess };
   }
-  const need = DESTRUCTIVE.has(best.intent.type) ? MIN_CONFIDENCE_DESTRUCTIVE : MIN_CONFIDENCE;
+  // changing which answer is marked is not destructive (nothing is lost) but demands the same certainty
+  const need = DESTRUCTIVE.has(best.intent.type) || best.intent.type === 'choose_question' ? MIN_CONFIDENCE_DESTRUCTIVE : MIN_CONFIDENCE;
   if (best.score < need) return { ok: false, heard, reason: 'low_confidence', suggestion: best.intent.type };
   return { ok: true, intent: best.intent, heard, confidence: best.score };
 }

@@ -375,3 +375,7 @@ section + section { margin-top: 48px; }
 .prompt-text { white-space: pre-wrap; font: 14px/1.5 var(--font-mono); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 12px; max-height: 320px; overflow: auto; }
 .preview > li { margin: 10px 0 14px; }
 .preview-actions { display: flex; gap: 8px; margin-top: 6px; }
+.choice-line { margin: 4px 0 8px; }
+.answer-block.not-chosen .question-text, .answer-block.not-chosen .sentences { color: var(--ink-muted); }
+.choice-box { margin-top: 14px; padding: 10px 14px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: var(--r-sm); display: grid; gap: 8px; justify-items: start; }
+.choice-box p { margin: 0; }

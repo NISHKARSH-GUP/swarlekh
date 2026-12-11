@@ -2,7 +2,7 @@
 import type { Paper, SessionState } from './types';
 import { answerWords } from './document';
 import { percentile } from './golden';
-import { isAnswered } from './objective';
+import { units, unitsAnswered } from './choice';
 
 const CORRECTIONS = new Set(['scratch', 'delete_sentence', 'delete_last', 'replace', 'undo', 'redo']);
 
@@ -53,8 +53,9 @@ export function summarise(paper: Paper, s: SessionState): SessionSummary {
     commands: log.filter((e) => e.type === 'command').length,
     corrections: log.filter((e) => e.type === 'command' && CORRECTIONS.has(e.detail ?? '')).length,
     unmatchedCommands: log.filter((e) => e.type === 'command-unmatched').length,
-    questionsAnswered: paper.questions.filter((q) => isAnswered(q, s.answers[q.id])).length,
-    questions: paper.questions.length,
+    // a choice between alternatives counts once
+    questionsAnswered: unitsAnswered(paper.questions, s.answers),
+    questions: units(paper.questions).length,
     feedbackMedianMs: fb.length ? percentile(fb, 50) : null,
     feedbackP95Ms: fb.length ? percentile(fb, 95) : null,
     uncorrectedErrors: s.review?.uncorrectedErrors ?? null,

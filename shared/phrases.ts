@@ -11,6 +11,7 @@ export const HELP_FULL = [
   'Edit: scratch that, delete sentence 2, delete the last sentence, replace one word with another, add after sentence 2, new paragraph, new point, undo, and put it back (redo).',
   'Status: time left, word count, which questions are unanswered.',
   'Voice: faster, slower, normal speed.',
+  'Choice between two questions: mark question 6 chooses which one is marked.',
   'Finish: submit, then confirm or cancel.',
   'Replace works in English and Hindi answers. Spell works in English answers only for now.',
 ];
@@ -21,6 +22,7 @@ export const HELP_HI =
   'मेरा उत्तर पढ़ो, वाक्य 2 पढ़ो, आखिरी वाक्य पढ़ो। ' +
   'मिटा दो, वाक्य 2 हटाओ, एक शब्द की जगह दूसरा शब्द लिखो, वापस करो, फिर से करो। ' +
   'नया अनुच्छेद, नया बिंदु। कितना समय बचा है, कितने शब्द, कौन से सवाल बाकी हैं। तेज़ बोलो, धीरे बोलो। ' +
+  'दो प्रश्नों में से एक चुनना हो तो: प्रश्न 6 चुनो। ' +
   'आखिर में जमा करो, फिर हां या नहीं। अंग्रेज़ी कमांड भी चलती हैं।';
 
 /** Timer announcements (spoken exactly like this). */

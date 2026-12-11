@@ -9,6 +9,7 @@ import { roomCounts, type RoomStatus, type RoomSummary } from '../../../shared/r
 import { sentenceText, answerWords } from '../../../shared/document';
 import { isAnswered, isObjective, answerText, kindOf, optionLetter } from '../../../shared/objective';
 import { verifyAudit, type AuditResult } from '../../../shared/audit';
+import { choiceStatus, units, unitsAnswered, alternativesOf } from '../../../shared/choice';
 import { deleteSessionAudio, forgetLocal } from '../engine/persist';
 import { importPaper } from '../../../shared/import';
 import { questionWarnings, paperWarnings } from '../../../shared/review';
@@ -148,7 +149,7 @@ function ExamRoom({ onChange }: { onChange: () => void }) {
                   <td>{r.paperTitle}</td>
                   <td><span className={`badge badge-${r.status}`}>{STATUS_LABEL[r.status]}</span></td>
                   <td>{r.questions ? `${r.currentQuestion} of ${r.questions}` : '–'}</td>
-                  <td>{r.questions ? `${r.answered} of ${r.questions}` : '–'}</td>
+                  <td>{r.questions ? `${r.answered} of ${r.toAnswer}` : '–'}</td>
                   <td>{r.words}</td>
                   <td className="num-cell">{timeLeft(r.timeLeftMs)}</td>
                   <td className="num-cell">{ago(r.lastActivityMs)}</td>
@@ -168,7 +169,7 @@ function ExamRoom({ onChange }: { onChange: () => void }) {
             {done.map((r) => (
               <li key={r.id}>
                 <a href={`/supervisor/session/${r.id}`}>{r.paperTitle}, started {startLabel(r)}</a>
-                <span className="meta"> · {r.answered} of {r.questions} answered · {r.words} words</span>
+                <span className="meta"> · {r.answered} of {r.toAnswer} answered · {r.words} words</span>
               </li>
             ))}
           </ul>
@@ -223,13 +224,13 @@ export function SupervisorHome() {
               <tbody>
                 {sessions.data.map((s) => {
                   const p = byId.get(s.paperId);
-                  const answered = p ? p.questions.filter((q) => isAnswered(q, s.answers[q.id])).length : 0;
+                  const answered = p ? unitsAnswered(p.questions, s.answers) : 0;
                   const words = p ? p.questions.reduce((n, q) => n + (s.answers[q.id] ? answerWords(s.answers[q.id]) : 0), 0) : 0;
                   return (
                     <tr key={s.id}>
                       <td>{dt(s.startedAt ?? s.createdAt)}</td>
                       <td>{p?.title ?? s.paperId}</td>
-                      <td>{p ? `${answered} of ${p.questions.length}` : '–'}</td>
+                      <td>{p ? `${answered} of ${units(p.questions).length}` : '–'}</td>
                       <td>{words}</td>
                       <td>{s.submitted ? 'Submitted' : 'In progress'}</td>
                       <td><a href={`/supervisor/session/${s.id}`}>Open answer sheet<span className="sr-only"> for session started {dt(s.startedAt ?? s.createdAt)}</span></a></td>
@@ -487,6 +488,25 @@ export function NewPaper() {
   );
 }
 
+/** Internal choice on the answer sheet: which alternative the examiner marks, in words (DECISIONS #47). */
+function ChoiceLine({ q, questions, s }: { q: Paper['questions'][number]; questions: Paper['questions']; s: SessionState }) {
+  const others = alternativesOf(questions, q).map((o) => `question ${o.label ?? o.number}`).join(' or ');
+  const status = choiceStatus(questions, s.answers, s.choices, q);
+  const text: Record<string, string> = {
+    chosen: 'Chosen by the student to be marked.',
+    not_chosen: 'Not chosen by the student. Do not mark; the answer is kept for the record.',
+    only_answered: 'The only one of the two answered. Mark this one.',
+    other_answered: `Not attempted; ${others} was answered instead.`,
+    undecided: 'Both were answered and the student did not choose. The examiner decides which to mark.',
+    open: 'Neither was answered.',
+  };
+  return (
+    <p className="choice-line" data-testid={`choice-${q.id}`}>
+      <span className="meta">Internal choice with {others}.</span> <strong>{text[status]}</strong>
+    </p>
+  );
+}
+
 function AudioTrail({ sessionId, pieceIds }: { sessionId: string; pieceIds: string[] }) {
   const ref = useRef<HTMLAudioElement | null>(null);
   const [state, setState] = useState<'idle' | 'playing' | 'missing'>('idle');
@@ -654,8 +674,9 @@ export function SessionSheet({ id }: { id: string }) {
           const a = s.answers[q.id];
           const words = a ? answerWords(a) : 0;
           return (
-            <section key={q.id} className="answer-block" aria-labelledby={`h-${q.id}`}>
+            <section key={q.id} className={`answer-block${choiceStatus(p.questions, s.answers, s.choices, q) === 'not_chosen' ? ' not-chosen' : ''}`} aria-labelledby={`h-${q.id}`}>
               <h2 id={`h-${q.id}`}>Question {q.label ?? q.number} <span className="meta">· {q.marks} mark{q.marks === 1 ? '' : 's'}{isObjective(q) ? ` · ${KIND_NAME[kindOf(q)]}` : `${q.wordLimit ? ` · limit about ${q.wordLimit} words` : ''} · ${words} words written`}</span></h2>
+              {q.choiceGroup && <ChoiceLine q={q} questions={p.questions} s={s} />}
               <p className="question-text">{q.text}</p>
               {isObjective(q) ? (
                 <ObjectiveAnswer q={q} s={s} />

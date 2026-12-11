@@ -89,6 +89,7 @@ Commands are recognised in English in every session, and also in Hindi when the 
 | Review | read my answer · read sentence 2 · read the last sentence · read from sentence 2 · read that back · spell *word* |
 | Edit | scratch that · delete sentence 2 · delete the last sentence · replace *X* with *Y* · add after sentence 2 · new paragraph · new point · undo · redo (or "put it back") |
 | Status | time left · word count · which questions are unanswered |
+| Choice | mark question 6 · mark this question (when a paper says "answer either this or question 6") |
 | Finish | submit (spoken summary), then confirm or cancel |
 | Help | help · what can I say |
 | Voice | faster · slower · normal speed (also the `-` and `=` keys) |
@@ -105,6 +106,7 @@ Commands are recognised in English in every session, and also in Hindi when the 
 | Review | मेरा उत्तर पढ़ो · वाक्य 2 पढ़ो (or दूसरा वाक्य पढ़ो) · आखिरी वाक्य पढ़ो · वाक्य 2 से पढ़ो |
 | Edit | मिटा दो · वाक्य 2 हटाओ · आखिरी वाक्य हटाओ · *X* की जगह *Y* लिखो · वाक्य 2 के बाद जोड़ो · नया अनुच्छेद · नया बिंदु · वापस करो (undo) · फिर से करो (redo) |
 | Status | कितना समय बचा है · कितने शब्द · कौन से सवाल बाकी हैं |
+| Choice | प्रश्न 6 चुनो · यह प्रश्न चुनो |
 | Finish | जमा करो, then हां or नहीं |
 | Help | मदद (the list is read in Hindi) |
 | Voice | तेज़ बोलो · धीरे बोलो · सामान्य गति |
@@ -141,7 +143,7 @@ On **New paper**, the supervisor can upload the question paper as a PDF or Word 
 - **Question numbers as printed** ("1(iii)", "15(c)(ii)"), read aloud with each question.
 - **Multiple-choice options**, including assertion–reason codes printed once for several questions.
 - **Marks and word limits.**
-- **"OR" choices**, linked so the student hears "answer either this or question 6".
+- **"OR" choices**, linked so the student hears "answer either this or question 6", and says which one is marked (see Internal choice).
 - **Tables** rebuilt as text the student can follow by ear, such as "[Table: Substance: Lead, Iron. Specific heat capacity: Lead 0.031, Iron 0.115.]". A table that can't be read reliably is marked for the supervisor to rewrite.
 - **Warnings** for figures the student cannot see, symbols that could not be read, too few options and leftover headings.
 - **A Listen button** that plays each question exactly as the student will hear it.
@@ -149,6 +151,14 @@ On **New paper**, the supervisor can upload the question paper as a PDF or Word 
 It is built for English-medium CBSE and ICSE layouts. Scanned papers, and papers in Hindi or other scripts, are refused with the reason instead of being guessed at.
 
 For those, **Or use an AI assistant** gives a prompt to paste into ChatGPT, Claude or Gemini with the paper. The assistant's reply is pasted back into the questions box and checked the same way. It reformats the paper only; students' answers never go near a language model. The page warns not to give a confidential paper to an outside service before the exam unless the board allows it. (DECISIONS #46)
+
+## Internal choice
+
+When a paper prints "OR" between two questions, the student answers one. Answering both is allowed and nothing is deleted; the student says which one is marked: "mark question 6", "mark this question", or in Hindi "प्रश्न 6 चुनो". Swarlekh replies "Question 6 will be marked, not question 5. Your answer to question 5 is kept, but will not be marked."
+
+- With no choice, the one answered question is marked. If both are answered and none is chosen, the examiner decides, and the submit summary warns the student first.
+- A pair counts as one question in "which questions are unanswered", the submit summary and the exam room.
+- The answer sheet says, for each question of the pair, whether it was chosen, not chosen (do not mark) or left to the examiner. The choice is in the answer record, so a changed choice shows as a problem. (DECISIONS #47)
 
 ## Languages
 
@@ -168,7 +178,7 @@ There is no login in this prototype. Anyone who can reach the server can open `/
 - create a paper (title, language, duration, extra time, and questions with marks and word limits), including from a pasted block with one question per line
 - start sessions and list them
 - watch the exam room live: every session in progress with its question, words, time left, last activity and a status (writing, idle for over 2 minutes, time up), refreshed every 3 s; an open answer sheet refreshes every 5 s until it is submitted
-- open the answer sheet, which has a print stylesheet for saving as PDF
+- open the answer sheet, which has a print stylesheet for saving as PDF; for "OR" questions it says which one the student chose to be marked
 - see on the sheet whether the answer record is intact: every change to every answer is chained by SHA-256, and the sheet prints a verification code, or lists each problem in plain words (tamper-evident, not tamper-proof; see DECISIONS #40)
 - play the recording behind any sentence
 - read the session log: time spent dictating versus reviewing and editing, corrections, words per minute and feedback times

@@ -1,17 +1,26 @@
 // What the student hears when a question is read out. Shared so the supervisor's Listen button plays exactly this.
-import type { Question } from './types';
+import type { Answer, Question } from './types';
 import { blankCount, fillSentence, kindOf, optionLetter } from './objective';
 import { spokenLabel } from './paper';
 import { forSpeech } from './speech-text';
+import { choiceNote } from './choice';
 
-export function describeQuestion(questions: Question[], i: number): string {
+/** With the session's answers and choices, a question in a choice also says where the student stands. */
+export interface DescribeContext {
+  answers: Record<string, Answer | undefined>;
+  choices?: Record<string, string>;
+}
+
+export function describeQuestion(questions: Question[], i: number, ctx?: DescribeContext): string {
   const q = questions[i];
+  const note = ctx ? choiceNote(questions, ctx.answers, ctx.choices, q) : '';
   const marks = `It carries ${q.marks} mark${q.marks === 1 ? '' : 's'}`;
   const others = q.choiceGroup ? questions.filter((o) => o.choiceGroup === q.choiceGroup && o !== q).map((o) => o.number) : [];
   const head =
     `Question ${q.number} of ${questions.length}.` +
     (q.label ? ` On the paper, question ${spokenLabel(q.label)}.` : '') +
-    (others.length ? ` Answer either this or question ${others.join(' or ')}.` : '');
+    (others.length ? ` Answer either this or question ${others.join(' or ')}.` : '') +
+    (note ? ` ${note}` : '');
   // symbols and units are spelt out for the voice (shared/speech-text.ts)
   const end = (s: string) => {
     const t = forSpeech(s);

@@ -184,4 +184,55 @@ test.describe('@container', () => {
     await page.getByRole('button', { name: 'Delete this session and its audio' }).click();
     await page.getByRole('button', { name: 'Yes, delete' }).click();
   });
+
+  test('internal choice: OR in the paper, the student chooses one, the sheet says which to mark', async ({ page, browserName }) => {
+    skipAxe = axeCrashesHere(browserName);
+    const title = `Choice paper ${Date.now()}`;
+    await page.goto('/supervisor/paper/new');
+    await page.getByLabel('Title').fill(title);
+    await page.getByLabel('Questions, one per line').fill(
+      ['1. Define force. (2 marks)', '2(a). Explain why ice floats. (3 marks)', 'OR', '2(b). Explain why metals conduct heat. (3 marks)'].join('\n'),
+    );
+    await expect(page.getByRole('region', { name: 'Preview' })).toContainText('either this or question 3');
+    await page.getByRole('button', { name: 'Save paper' }).click();
+    await expect(page).toHaveURL(/\/supervisor$/);
+    await page.getByRole('row').filter({ hasText: title }).getByRole('link', { name: /Start a session/ }).click();
+
+    await page.getByRole('button', { name: /Begin/ }).click();
+    await page.keyboard.press('Escape');
+    if (!(await page.getByRole('textbox', { name: 'Add to answer' }).isVisible())) await page.getByText('Type instead').click();
+    const typed = page.getByRole('textbox', { name: 'Add to answer' });
+    const command = page.getByRole('textbox', { name: 'Command' });
+    const caption = page.getByTestId('caption');
+    await command.fill('go to question 2');
+    await command.press('Enter');
+    await expect(page.getByTestId('choice-box')).toContainText('Either this or question 3.');
+    await typed.fill('Ice is less dense than water.');
+    await typed.press('Enter');
+    await command.fill('next question');
+    await command.press('Enter');
+    await expect(page.getByTestId('choice-box')).toContainText('You have already answered question 2, the other choice.');
+    await typed.fill('Metals have free electrons.');
+    await typed.press('Enter');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Mark this question, not question 2' }).click();
+    await expect(caption).toHaveText('Question 3 will be marked, not question 2. Your answer to question 2 is kept, but will not be marked. To change this, say mark question 2.');
+    await expect(page.getByTestId('choice-box')).toContainText('You chose this question to be marked.');
+    await expect(page.getByRole('button', { name: /Mark this question/ })).toHaveCount(0);
+    expect(await serious(page)).toEqual([]);
+    await page.waitForTimeout(800); // debounced server sync
+
+    await page.goto('/supervisor');
+    const srow = page.getByRole('region', { name: 'Sessions' }).getByRole('row').filter({ hasText: title });
+    await expect(srow).toContainText('1 of 2'); // the choice counts once
+    await srow.getByRole('link', { name: /Open answer sheet/ }).click();
+    const blocks = page.locator('.answer-block');
+    await expect(blocks.nth(1).locator('.choice-line')).toContainText('Not chosen by the student. Do not mark');
+    await expect(blocks.nth(1)).toContainText('Ice is less dense than water.'); // kept
+    await expect(blocks.nth(2).locator('.choice-line')).toContainText('Chosen by the student to be marked.');
+    await expect(page.getByText('Record intact', { exact: false })).toBeVisible();
+    expect(await serious(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Delete this session and its audio' }).click();
+    await page.getByRole('button', { name: 'Yes, delete' }).click();
+  });
 });
