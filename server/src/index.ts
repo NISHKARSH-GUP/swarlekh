@@ -7,6 +7,7 @@ import { sarvamKey, sarvamStt, sarvamTts, KeyMissingError, setSavedKey, keySourc
 import * as store from './store';
 import { loadUsage, allowServerKey, recordServerSpend, markExhausted, usageSummary, sttCost, ttsCost, forKey } from './usage';
 import type { Paper, SessionState } from '../../shared/types';
+import { checkContinuation } from '../../shared/audit';
 
 try {
   process.loadEnvFile?.('.env');
@@ -192,7 +193,10 @@ app.put(
   wrap(async (req, res) => {
     const s = req.body as SessionState;
     if (s?.id !== req.params.id) return res.status(400).json({ error: 'id_mismatch' });
-    res.json(await store.saveSession(s));
+    const stored = await store.getSession(s.id);
+    if (stored && stored.updatedAt > s.updatedAt) return res.json(stored); // older copy: kept out, as saveSession does
+    // Always save the student's answers; note it if the answer record does not continue the stored one.
+    res.json(await store.saveSession(checkContinuation(stored, s, Date.now())));
   }),
 );
 app.post(
@@ -205,6 +209,7 @@ app.post(
       uncorrectedErrors: Number.isInteger(n) && n >= 0 ? n : undefined,
       note: typeof req.body?.note === 'string' ? req.body.note.slice(0, 2000) : s.review?.note,
     };
+    // s is the stored copy, so its answer record and server-owned integrity notes are carried over as they are
     await store.saveSession({ ...s, updatedAt: Math.max(s.updatedAt + 1, Date.now()) });
     res.json(s.review);
   }),
