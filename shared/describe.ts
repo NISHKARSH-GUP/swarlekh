@@ -2,6 +2,7 @@
 import type { Question } from './types';
 import { blankCount, fillSentence, kindOf, optionLetter } from './objective';
 import { spokenLabel } from './paper';
+import { forSpeech } from './speech-text';
 
 export function describeQuestion(questions: Question[], i: number): string {
   const q = questions[i];
@@ -11,7 +12,11 @@ export function describeQuestion(questions: Question[], i: number): string {
     `Question ${q.number} of ${questions.length}.` +
     (q.label ? ` On the paper, question ${spokenLabel(q.label)}.` : '') +
     (others.length ? ` Answer either this or question ${others.join(' or ')}.` : '');
-  const end = (s: string) => (/[.?!।]$/.test(s) ? s : `${s}.`);
+  // symbols and units are spelt out for the voice (shared/speech-text.ts)
+  const end = (s: string) => {
+    const t = forSpeech(s);
+    return /[.?!।]$/.test(t) ? t : `${t}.`;
+  };
   switch (kindOf(q)) {
     case 'true_false':
       return `${head} True or false. ${marks}. ${end(q.text)} Press Space and say true or false.`;
@@ -26,7 +31,7 @@ export function describeQuestion(questions: Question[], i: number): string {
     }
     default: {
       const limit = q.wordLimit ? `, and you should write about ${q.wordLimit} words` : '';
-      return `${head} ${marks}${limit}. ${q.text}`;
+      return `${head} ${marks}${limit}. ${forSpeech(q.text)}`;
     }
   }
 }

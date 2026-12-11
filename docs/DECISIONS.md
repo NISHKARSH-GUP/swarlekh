@@ -154,4 +154,12 @@ Each entry: what was decided, and why. Newest at the bottom.
       - **Two-column tables are marked, not rebuilt.** Before this they were flattened with no warning. In "match the following" the columns are separate lists, so reading them row by row would suggest pairings that are really the answer. Three or more rows of two short cells are therefore kept as "[Unreadable table: Lungs | Pumps blood. …]" with the rewrite warning. On the same papers, 170 such tables in 72 papers are now flagged, mostly frequency tables, accounting entries and matrices.
       - **Still not detected:** tables printed as pictures, and tables in scanned papers. There is no text to find; the AI-prompt route covers them.
       - The AI prompt asks for tables in the same "[Table: …]" form. Some 2024 ICSE fonts print the rupee sign as a backtick, and it is restored as ₹.
+    - **Symbols and units spoken in words.** The voice receives the question text as stored. Spoken and transcribed back with the Sarvam voice, "cal/g°C" came out as "cal by GC". `shared/speech-text.ts` now rewrites questions and options for the voice only; the stored and printed text is unchanged, and students' answers never pass through it:
+      - units over units: "calories per gram per degree Celsius", "kilometre per hour", "metre per second squared";
+      - degrees, powers ("JK to the power minus 1"), and arrows in equations ("gives");
+      - comparison and arithmetic signs ("is greater than or equal to", "plus or minus", "times");
+      - ohms and micro-units; common Greek letters, including the maths-font forms PDFs use;
+      - a dash between numbers as "to", and between short terms as "minus";
+      - □ as "missing symbol".
+      Checked by ear the same way: every sample was spoken as intended, for example "2 meter per second squared", "10 microfarad", "V equals epsilon minus I r". The supervisor's Listen button plays the same rewritten text. Chemical formulae are left as written; the voice reads "K C L O 3".
     - **Limits.** Choice groups are read aloud ("answer either this or question 6") but not yet enforced: the student can still answer both. A passage is read with its first part only. Word numbering styled differently from 1. / (a) / (i), or applied through a paragraph style, is not reproduced.
