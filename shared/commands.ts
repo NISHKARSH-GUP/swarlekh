@@ -31,7 +31,8 @@ export type Intent =
   | { type: 'stop' }
   | { type: 'speech_faster' }
   | { type: 'speech_slower' }
-  | { type: 'speech_normal' };
+  | { type: 'speech_normal' }
+  | { type: 'goto_blank'; n: number };
 
 export type IntentType = Intent['type'];
 
@@ -86,6 +87,7 @@ const HINDI: Template[] = [
   ...T('stop', 'रुको', 'रुक जाओ', 'बस', 'चुप', 'बंद करो', 'पढ़ना बंद करो'),
   ...T('speech_faster', 'तेज़ बोलो', 'तेज़ पढ़ो', 'जल्दी बोलो', 'जल्दी पढ़ो', 'और तेज़', 'तेज़'),
   ...T('speech_slower', 'धीरे बोलो', 'धीरे पढ़ो', 'और धीरे', 'धीरे', 'आराम से बोलो', 'आराम से पढ़ो'),
+  ...T('goto_blank', 'रिक्त स्थान {n}', 'खाली जगह {n}', 'रिक्त स्थान {n} भरो', 'खाली जगह {n} भरो', 'ब्लैंक {n}'),
   ...T('speech_normal', 'सामान्य गति', 'सामान्य गति से बोलो', 'सामान्य गति से पढ़ो', 'normal speed', 'नॉर्मल'),
 ];
 
@@ -136,6 +138,7 @@ const TEMPLATES: Template[] = [
   ...T('stop', 'stop', 'stop reading', 'quiet', 'silence'),
   ...T('speech_faster', 'faster', 'speak faster', 'read faster', 'talk faster', 'go faster', 'speed up', 'faster please', 'more faster'),
   ...T('speech_slower', 'slower', 'speak slower', 'read slower', 'talk slower', 'go slower', 'slow down', 'speak slowly', 'read slowly'),
+  ...T('goto_blank', 'blank {n}', 'go to blank {n}', 'fill blank {n}', 'change blank {n}', 'answer blank {n}', 'blank number {n}'),
   ...T('speech_normal', 'normal speed', 'reset speed', 'normal pace', 'speak normally', 'read normally', 'normal speed please'),
   ...HINDI,
 ];
@@ -354,6 +357,7 @@ export const COMMAND_KEYTERMS: string[] = [
   'faster',
   'slower',
   'normal speed',
+  'blank',
 ];
 
 /** Key terms for command clips in a Hindi session (sent with language hi-IN). */

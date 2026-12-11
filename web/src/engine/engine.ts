@@ -15,6 +15,9 @@ import { nextRate, type TtsProvider } from '../speech/tts';
 import { play } from '../speech/sounds';
 import type { BrowserLiveStt } from '../speech/browser-stt';
 import { recordChanges, recordSubmit } from '../../../shared/audit';
+import {
+  kindOf, isObjective, isAnswered, answerText, fillSentence, blankCount, blankWords, optionLetter, objectiveKeyterms, readTrueFalse, readMcq,
+} from '../../../shared/objective';
 import { saveLocal, putAudio, getAudio, type ServerSync, type Saved } from './persist';
 
 export type UiState = 'idle' | 'listening' | 'command' | 'speaking';
@@ -95,6 +98,10 @@ export class Engine {
   private addedThisRun: string[] = []; // sentence ids added since listening started
   private insertAt: number | undefined;
   private nextBreak: 'paragraph' | 'point' | undefined;
+  /** Objective questions: what to say about the answer just taken, spoken once listening stops. */
+  private objectiveReply: string | null = null;
+  /** Fill in the blank: which blank the next words go into (0-based), when the student chose one. */
+  private blankTarget: number | undefined;
   private pendingReplace: { from: string; to: string } | null = null;
   private pendingSubmit = false;
   private listeners = new Set<() => void>();
@@ -300,8 +307,25 @@ export class Engine {
   describeQuestion(i: number) {
     const q = this.paper.questions[i];
     const marks = `It carries ${q.marks} mark${q.marks === 1 ? '' : 's'}`;
-    const limit = q.wordLimit ? `, and you should write about ${q.wordLimit} words` : '';
-    return `Question ${q.number} of ${this.paper.questions.length}. ${marks}${limit}. ${q.text}`;
+    const head = `Question ${q.number} of ${this.paper.questions.length}.`;
+    const end = (s: string) => (/[.?!।]$/.test(s) ? s : `${s}.`);
+    switch (kindOf(q)) {
+      case 'true_false':
+        return `${head} True or false. ${marks}. ${end(q.text)} Press Space and say true or false.`;
+      case 'mcq': {
+        const opts = (q.options ?? []).map((o, k) => `Option ${optionLetter(k)}: ${end(o)}`).join(' ');
+        const letters = (q.options ?? []).map((_, k) => optionLetter(k));
+        return `${head} Multiple choice. ${marks}. ${end(q.text)} ${opts} Press Space and say the option, for example option ${letters[0]}.`;
+      }
+      case 'fill_blank': {
+        const n = blankCount(q);
+        return `${head} Fill in the blank${n > 1 ? 's' : ''}. ${marks}. ${end(fillSentence(q))} Press Space and say the word${n > 1 ? 's for blank 1. Say blank 2 with C held to move to another blank' : ''}.`;
+      }
+      default: {
+        const limit = q.wordLimit ? `, and you should write about ${q.wordLimit} words` : '';
+        return `${head} ${marks}${limit}. ${q.text}`;
+      }
+    }
   }
 
   /** Ask the voice to prepare what will certainly be said soon: the welcome and every question. */
@@ -377,7 +401,12 @@ export class Engine {
       .filter(Boolean)
       .map((s) => sentenceText(s!));
     this.commit();
-    await this.say(added.length ? `Stopped. You added: ${added.join(' ')}` : 'Stopped. Nothing was added.');
+    if (this.objectiveReply !== null) {
+      const r = this.objectiveReply;
+      this.objectiveReply = null;
+      await this.say(r);
+    } else if (isObjective(this.question)) await this.say('Stopped. Nothing was recorded.');
+    else await this.say(added.length ? `Stopped. You added: ${added.join(' ')}` : 'Stopped. Nothing was added.');
     if (this.deferred.length) {
       const d = this.deferred.join(' ');
       this.deferred = [];
@@ -418,6 +447,7 @@ export class Engine {
       this.pending = this.pending.filter((p) => p.id !== piece.id);
       this.commit();
     });
+    void this.chain.then(() => this.afterObjective());
   }
 
   /** Typed dictation (fallback) and the scripted demo use this path. */
@@ -428,13 +458,87 @@ export class Engine {
       this.appendTranscript(piece, text);
       this.commit();
     });
-    return this.chain;
+    return this.chain.then(() => this.afterObjective());
+  }
+
+  /** After an objective answer: stop listening (that speaks the reply), or speak it now if not listening. */
+  private async afterObjective() {
+    if (this.objectiveReply === null) return;
+    if (this.listening) return this.stopListening();
+    const r = this.objectiveReply;
+    this.objectiveReply = null;
+    await this.say(r);
+  }
+
+  /**
+   * True or false, multiple choice, fill in the blank. The words are read by fixed rules (shared/objective.ts).
+   * Nothing is recorded unless they name exactly one answer; the student is told what was heard and why.
+   */
+  private takeObjective(piece: Piece, q: NonNullable<Paper['questions'][number]>, raw: string) {
+    const heard = raw.trim();
+    piece.text = heard;
+    const said = heard.replace(/[.?!।]+$/u, '');
+    const ans = this.session.answers[q.id];
+    const set = (patch: Partial<Answer>, label: string, reply: string) => {
+      const before: Snap = { qid: q.id, answer: ans };
+      const answer: Answer = { ...ans, ...patch };
+      this.session.answers = { ...this.session.answers, [q.id]: answer };
+      this.history.push(label, before, { qid: q.id, answer });
+      this.session.pieceOrder!.push(piece.id);
+      this.log('piece', `answer ${label}`);
+      this.objectiveReply = reply;
+    };
+    const refuse = (reply: string) => {
+      this.log('command-unmatched', heard);
+      this.objectiveReply = reply;
+    };
+    if (!heard) return refuse('I did not hear an answer. Nothing was recorded.');
+    switch (kindOf(q)) {
+      case 'true_false': {
+        const r = readTrueFalse(heard);
+        if (r.ok) return set({ choice: r.value }, 'answer', `${ans.choice && ans.choice !== r.value ? 'Changed to' : 'Recorded:'} ${r.value}.`);
+        return refuse(r.reason === 'both'
+          ? `I heard both true and false: "${said}". Nothing was recorded. Say just true, or just false.`
+          : `I heard "${said}". Nothing was recorded. Say just true, or just false.`);
+      }
+      case 'mcq': {
+        const opts = q.options ?? [];
+        const r = readMcq(heard, opts);
+        const name = (i: number) => `option ${optionLetter(i)}, ${opts[i]}`;
+        if (r.ok) {
+          const letter = optionLetter(r.index);
+          return set({ choice: letter }, 'answer', `${ans.choice && ans.choice !== letter ? 'Changed to' : 'Recorded:'} ${name(r.index)}.`);
+        }
+        if (r.reason === 'conflict') {
+          return refuse(`You said option ${optionLetter(r.said)}, but "${opts[r.matches]}" is option ${optionLetter(r.matches)}. Nothing was recorded. Say just one option.`);
+        }
+        if (r.reason === 'several') return refuse(`I heard more than one option: "${said}". Nothing was recorded. Say just one option.`);
+        return refuse(`I heard "${said}". Nothing was recorded. Say the option, for example option ${optionLetter(0)}.`);
+      }
+      case 'fill_blank': {
+        const n = blankCount(q);
+        const words = blankWords(heard);
+        if (!words) return refuse('I did not hear an answer. Nothing was recorded.');
+        const blanks = Array.from({ length: n }, (_, k) => ans.blanks?.[k] ?? '');
+        const empty = blanks.findIndex((b) => !b.trim());
+        // one blank: saying it again changes it; several: new words go to the chosen blank or the next empty one
+        const at = n === 1 ? 0 : this.blankTarget ?? empty;
+        if (at < 0) return refuse('All the blanks are filled. Nothing was changed. To change one, hold C and say blank and its number, for example blank 1.');
+        blanks[at] = words;
+        this.blankTarget = undefined;
+        const next = blanks.findIndex((b) => !b.trim());
+        const label = n > 1 ? `Blank ${at + 1}: ${words}.` : `Recorded: ${words}.`;
+        const tail = next >= 0 ? ` Next, blank ${next + 1}.` : ` It now reads: ${fillSentence(q, blanks)}`;
+        return set({ blanks }, 'answer', label + tail);
+      }
+    }
   }
 
   private async transcribeWithRetry(piece: Piece, wav: Blob): Promise<string | null> {
     piece.status = 'transcribing';
     this.emit();
-    const keyterms = questionKeyterms(this.paper.questions.find((q) => q.id === piece.questionId)?.text ?? '');
+    const pq = this.paper.questions.find((q) => q.id === piece.questionId);
+    const keyterms = pq && isObjective(pq) ? [...objectiveKeyterms(pq), ...questionKeyterms(pq.text)].slice(0, 50) : questionKeyterms(pq?.text ?? '');
     for (let attempt = 0; ; attempt++) {
       try {
         const r = await this.deps.stt!.transcribe(wav, { kind: 'dictation', language: this.language, keyterms, seconds: piece.durationMs / 1000 });
@@ -459,6 +563,8 @@ export class Engine {
   }
 
   private appendTranscript(piece: Piece, raw: string) {
+    const pq = this.paper.questions.find((q) => q.id === piece.questionId);
+    if (pq && isObjective(pq)) return this.takeObjective(piece, pq, raw);
     const text = cleanText(raw);
     piece.text = text;
     if (!text) return;
@@ -640,6 +746,11 @@ export class Engine {
 
     if (this.pendingSubmit && intent.type !== 'confirm' && intent.type !== 'cancel') this.pendingSubmit = false;
 
+    if (isObjective(this.question)) {
+      const r = this.objectiveCommand(intent, heard);
+      if (r) return r;
+    }
+
     switch (intent.type) {
       case 'scratch': {
         const order = this.session.pieceOrder!;
@@ -728,6 +839,7 @@ export class Engine {
         if (this.listening) await this.stopListening();
         this.session.currentQuestion = target;
         this.insertAt = undefined;
+        this.blankTarget = undefined;
         this.log('nav', String(target + 1));
         return this.feedback(heard, this.describeQuestion(target), false);
       }
@@ -741,12 +853,12 @@ export class Engine {
         return this.feedback(heard, `${w} word${w === 1 ? '' : 's'} in this answer.${lim}`, false);
       }
       case 'unanswered': {
-        const un = this.paper.questions.filter((q) => !this.session.answers[q.id]?.sentences.length).map((q) => q.number);
+        const un = this.paper.questions.filter((q) => !isAnswered(q, this.session.answers[q.id])).map((q) => q.number);
         return this.feedback(heard, un.length ? `Unanswered: question${un.length > 1 ? 's' : ''} ${un.join(', ')}.` : 'All questions have an answer.', false);
       }
       case 'submit': {
         if (this.listening) await this.stopListening();
-        const un = this.paper.questions.filter((q) => !this.session.answers[q.id]?.sentences.length).length;
+        const un = this.paper.questions.filter((q) => !isAnswered(q, this.session.answers[q.id])).length;
         const words = this.paper.questions.reduce((t, q) => t + answerWords(this.session.answers[q.id]), 0);
         this.pendingSubmit = true;
         return this.feedback(heard, `You answered ${this.paper.questions.length - un} of ${this.paper.questions.length} questions, ${words} words in total. Say confirm to submit, or cancel to keep writing.`, false);
@@ -774,6 +886,73 @@ export class Engine {
       case 'speech_normal':
         return this.changeRate(0, heard);
     }
+  }
+
+  /** Commands that mean something different on an objective question. Null: handle as usual. */
+  private objectiveCommand(intent: Intent, heard: string) {
+    const q = this.question;
+    const a = this.answer;
+    const kind = kindOf(q);
+    const what = kind === 'true_false' ? 'a true or false question' : kind === 'mcq' ? 'a multiple choice question' : 'a fill in the blank question';
+    const current = () => answerText(q, a);
+    switch (intent.type) {
+      case 'read_answer':
+      case 'read_back':
+      case 'read_last':
+      case 'read_sentence':
+      case 'read_from': {
+        const t = current();
+        return this.feedback(heard, t ? `Your answer: ${t}` : `Not answered yet. This is ${what}.`, false);
+      }
+      case 'scratch':
+      case 'delete_last':
+      case 'delete_sentence': {
+        if (!isAnswered(q, a)) return this.feedback(heard, 'There is no answer to remove.', false);
+        let next: Answer;
+        let removed: string;
+        if (kind === 'fill_blank') {
+          const blanks = [...(a.blanks ?? [])];
+          const last = blanks.map((b, k) => (b?.trim() ? k : -1)).filter((k) => k >= 0).pop()!;
+          removed = `blank ${last + 1}, ${blanks[last]}`;
+          blanks[last] = '';
+          next = { ...a, blanks };
+        } else {
+          removed = current()!;
+          next = { ...a, choice: undefined };
+        }
+        return this.edit(heard, 'scratch', () => ({ answer: next, changed: true, say: `Removed: ${removed}. Say undo to bring it back.` }));
+      }
+      case 'goto_blank': {
+        if (kind !== 'fill_blank') return this.feedback(heard, `This is ${what}. There are no blanks.`, false);
+        const n = blankCount(q);
+        if (intent.n < 1 || intent.n > n) return this.feedback(heard, `There is no blank ${intent.n}. This question has ${n} blank${n === 1 ? '' : 's'}.`, false);
+        this.blankTarget = intent.n - 1;
+        return this.feedback(heard, `Blank ${intent.n}. Press Space and say the words.`, false);
+      }
+      case 'replace':
+      case 'spell':
+      case 'add_after':
+      case 'new_paragraph':
+      case 'new_point':
+        return this.feedback(heard, `That works in written answers. This is ${what}. To change your answer, press Space and say the new one.`, false);
+      case 'word_count':
+        return this.feedback(heard, `This is ${what}. ${current() ? `Your answer: ${current()}` : 'Not answered yet.'}`, false);
+      default:
+        return null;
+    }
+  }
+
+  /** Choose an answer directly (the on-screen buttons for true or false and multiple choice). */
+  async choose(value: string) {
+    const piece: Piece = { id: newId('p'), questionId: this.question.id, createdAt: this.now(), durationMs: 0, status: 'done' };
+    this.session.pieces[piece.id] = piece;
+    const q = this.question;
+    const said = kindOf(q) === 'mcq' ? `option ${value}` : value;
+    this.chain = this.chain.then(() => {
+      this.appendTranscript(piece, said);
+      this.commit();
+    });
+    return this.chain.then(() => this.afterObjective());
   }
 
   async undoLast() {

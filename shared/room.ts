@@ -1,6 +1,7 @@
 // Exam-room view: one small summary per session, so the supervisor's page can poll without fetching whole logs.
 import type { LogEvent, Paper, SessionState } from './types';
 import { answerWords } from './document';
+import { isAnswered } from './objective';
 
 /** No candidate activity for longer than this counts as idle. */
 export const IDLE_AFTER_MS = 2 * 60 * 1000;
@@ -68,7 +69,7 @@ export function roomSummary(paper: Paper | null, s: SessionState, now: number): 
     paperTitle: paper?.title ?? s.paperId,
     currentQuestion: s.currentQuestion + 1,
     questions: qs.length,
-    answered: qs.filter((q) => s.answers[q.id]?.sentences.length).length,
+    answered: qs.filter((q) => isAnswered(q, s.answers[q.id])).length,
     words: qs.reduce((n, q) => n + (s.answers[q.id] ? answerWords(s.answers[q.id]) : 0), 0),
     submitted: s.submitted,
     startedAt,
