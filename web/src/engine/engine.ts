@@ -19,6 +19,7 @@ import {
   kindOf, isObjective, isAnswered, answerText, fillSentence, blankCount, blankWords, optionLetter, objectiveKeyterms, readTrueFalse, readMcq,
 } from '../../../shared/objective';
 import { saveLocal, putAudio, getAudio, type ServerSync, type Saved } from './persist';
+import { VAD_TUNING } from '../config/keys';
 
 export type UiState = 'idle' | 'listening' | 'command' | 'speaking';
 
@@ -102,6 +103,11 @@ export class Engine {
   private objectiveReply: string | null = null;
   /** Fill in the blank: which blank the next words go into (0-based), when the student chose one. */
   private blankTarget: number | undefined;
+  /** Hold to talk: Space is held now; when the current clip started; the 25 s split timer. */
+  holding = false;
+  private holdStartedAt = 0;
+  private holdSplit: ReturnType<typeof setTimeout> | null = null;
+  private settling = false;
   private pendingReplace: { from: string; to: string } | null = null;
   private pendingSubmit = false;
   private listeners = new Set<() => void>();
@@ -395,6 +401,11 @@ export class Engine {
     } else await this.deps.capture?.stopDictation(); // submits the piece in progress
     play('off');
     await this.chain; // wait for every piece to be transcribed and appended
+    await this.afterListening();
+  }
+
+  /** Say what this listening run added (or the objective answer taken), then any problems held back. */
+  private async afterListening() {
     this.insertAt = undefined;
     const added = this.addedThisRun
       .map((id) => this.answer.sentences.find((s) => s.id === id))
@@ -412,6 +423,87 @@ export class Engine {
       this.deferred = [];
       await this.say(d, 'error');
     }
+  }
+
+  // ---------- hold to talk ----------
+  /** Hold to talk needs recorded clips that are transcribed (Sarvam, or the scripted recogniser in tests). */
+  get canHoldToTalk() {
+    return Boolean(this.deps.stt && this.deps.capture) && !this.micError;
+  }
+  /** Hold to talk is chosen and usable. */
+  get holdToTalk() {
+    return Boolean(this.session.holdToTalk) && this.canHoldToTalk;
+  }
+  setHoldToTalk(on: boolean) {
+    this.session.holdToTalk = on;
+    this.commit();
+  }
+
+  /**
+   * Space down in hold-to-talk mode: record everything until Space comes up, with the same half-second
+   * pre-roll as commands, so nothing in the room is picked up between answers and the first word is kept.
+   */
+  async holdDown() {
+    if (this.holding || this.inCommand || this.session.submitted) return;
+    if (!this.started) return this.begin();
+    if (!this.deps.capture || !this.deps.stt) return this.startListening(); // explains why it cannot listen
+    const preRollMs = this.speaking ? 0 : performance.now() - this.lastSpeechEnd;
+    this.deps.tts.stop();
+    this.speaking = false;
+    this.holding = true;
+    this.listening = true;
+    this.addedThisRun = [];
+    this.highlight = [];
+    this.holdStartedAt = performance.now() - Math.min(500, preRollMs);
+    this.log('listen-start', 'hold');
+    play('on');
+    this.emit();
+    try {
+      await this.deps.capture.startCommand({ preRollMs });
+    } catch {
+      this.holding = false;
+      this.listening = false;
+      this.emit();
+      return;
+    }
+    this.scheduleSplit();
+  }
+
+  /** A long hold is cut every 25 s (Sarvam takes up to 30 s per request); recording carries straight on. */
+  private scheduleSplit() {
+    this.holdSplit = setTimeout(async () => {
+      if (!this.holding || !this.deps.capture) return;
+      const clip = await this.deps.capture.stopCommand();
+      const ms = performance.now() - this.holdStartedAt;
+      this.holdStartedAt = performance.now();
+      if (this.holding) {
+        await this.deps.capture.startCommand({ preRollMs: 0 }).catch(() => undefined);
+        this.scheduleSplit();
+      }
+      if (clip) this.onPiece(clip, ms);
+    }, VAD_TUNING.maxPieceMs);
+  }
+
+  /** Space up: the clip becomes a piece (saved, then transcribed), and Swarlekh says what was added. */
+  async holdUp() {
+    if (!this.holding) return;
+    this.holding = false;
+    this.settling = true;
+    if (this.holdSplit) clearTimeout(this.holdSplit);
+    this.holdSplit = null;
+    const clip = await this.deps.capture!.stopCommand().catch(() => null);
+    const ms = performance.now() - this.holdStartedAt;
+    this.listening = false;
+    this.log('listen-stop');
+    play('off');
+    this.emit();
+    if (clip) this.onPiece(clip, ms);
+    try {
+      await this.chain;
+    } finally {
+      this.settling = false;
+    }
+    await this.afterListening();
   }
 
   /** Called by capture for each piece cut at a pause. Audio is saved before transcription. */
@@ -463,7 +555,7 @@ export class Engine {
 
   /** After an objective answer: stop listening (that speaks the reply), or speak it now if not listening. */
   private async afterObjective() {
-    if (this.objectiveReply === null) return;
+    if (this.objectiveReply === null || this.holding || this.settling) return; // hold to talk speaks on release
     if (this.listening) return this.stopListening();
     const r = this.objectiveReply;
     this.objectiveReply = null;

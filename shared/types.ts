@@ -95,6 +95,7 @@ export interface SessionState {
   metrics?: { feedbackMs: { kind: 'command' | 'piece' | 'tick'; ms: number }[] };
   language?: LanguageCode; // answer language chosen by the student
   speechRate?: number; // reading speed chosen by the student (1 = normal), applied on playback
+  holdToTalk?: boolean; // record only while Space is held (noisy rooms), instead of listening for pauses
   review?: { uncorrectedErrors?: number; note?: string }; // entered by a supervisor after reading the sheet
   audit?: AuditEntry[]; // tamper-evident record of every answer change (shared/audit.ts)
   /** Server-owned: saves whose record did not continue the stored one. Never taken from the client. */

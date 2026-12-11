@@ -70,6 +70,7 @@ function useShortcuts(engine: Engine | undefined, driver?: DemoDriver) {
         e.preventDefault();
         if (e.repeat) return;
         if (!engine.started) void engine.begin();
+        else if (engine.holdToTalk) void engine.holdDown();
         else void engine.toggleListening();
       } else if (e.code === KEYS.holdCommand.code) {
         e.preventDefault();
@@ -89,9 +90,14 @@ function useShortcuts(engine: Engine | undefined, driver?: DemoDriver) {
     };
     const up = (e: KeyboardEvent) => {
       if (e.code === KEYS.holdCommand.code) void engine.commandUp();
+      if (e.code === KEYS.toggleListening.code) void engine.holdUp();
       if (e.code === KEYS.toggleListening.code && !isTextField(e.target)) e.preventDefault();
     };
-    const blur = () => void engine.commandUp(); // releasing focus mid-hold must not leave the mic open
+    const blur = () => {
+      // releasing focus mid-hold must not leave the mic open
+      void engine.commandUp();
+      void engine.holdUp();
+    };
     window.addEventListener('keydown', down, true);
     window.addEventListener('keyup', up, true);
     window.addEventListener('blur', blur);
@@ -293,9 +299,23 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
               Begin <Key k={KEYS.toggleListening.label} />
             </button>
           ) : (
+            engine.holdToTalk ? (
+            <button
+              className="btn primary"
+              aria-pressed={engine.holding}
+              onPointerDown={() => void engine.holdDown()}
+              onPointerUp={() => void engine.holdUp()}
+              onPointerLeave={() => engine.holding && void engine.holdUp()}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat) void engine.holdDown(); }}
+              onKeyUp={(e) => { if (e.key === 'Enter') void engine.holdUp(); }}
+            >
+              {engine.holding ? 'Recording… let go to stop' : 'Hold to talk'} <Key k={KEYS.toggleListening.label} />
+            </button>
+            ) : (
             <button className="btn primary" aria-pressed={engine.listening} onClick={() => void engine.toggleListening()}>
               {engine.listening ? 'Stop listening' : 'Start listening'} <Key k={KEYS.toggleListening.label} />
             </button>
+            )
           )}
           <button
             className="btn"
@@ -336,6 +356,12 @@ export function WriteView({ demo = false }: { demo?: boolean }) {
                 <option key={l.code} value={l.code}>{l.name} ({l.native}){l.tested ? ' · tested' : ' · available, not yet tested'}</option>
               ))}
             </select>
+            {engine.canHoldToTalk && (
+              <label className="check">
+                <input type="checkbox" checked={Boolean(engine.session.holdToTalk)} disabled={engine.listening} onChange={(e) => engine.setHoldToTalk(e.target.checked)} />
+                Hold Space to talk (for noisy rooms)
+              </label>
+            )}
             {engine.language === 'hi-IN' && <p className="hint">Commands work in Hindi or English. Spell works in English answers only for now.</p>}
             {engine.language !== 'en-IN' && engine.language !== 'hi-IN' && <p className="hint">Commands are recognised in English. Replace and spell work in English and Hindi answers only for now.</p>}
           </div>

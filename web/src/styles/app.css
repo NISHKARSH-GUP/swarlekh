@@ -356,3 +356,6 @@ section + section { margin-top: 48px; }
 .objective-status .empty { padding-left: 0; }
 .obj-answer { font-size: 1.35rem; line-height: 1.5; margin: 0; }
 .obj-answer .meta { display: block; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; }
+
+.check { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.9rem; font-size: 0.95rem; cursor: pointer; }
+.check input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
