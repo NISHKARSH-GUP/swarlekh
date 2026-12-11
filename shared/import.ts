@@ -229,6 +229,13 @@ function isTableRow(l: string): boolean {
   if (c.slice(1).some((x) => /^\(?\s*[A-Ea-e]\s*[).]/.test(x))) return false;
   return true;
 }
+/** A row of a two-column table: two short cells, not a question with marks and not options. */
+function isPairRow(l: string): boolean {
+  const c = cellsOf(l);
+  if (c.length !== 2 || c.some((x) => !x || x.length > 40 || x.includes('\u25A1'))) return false;
+  if (startsQuestion(c[0]) || /^\(?\s*[A-Ea-e]\s*[).]/.test(c[1]) || /^\[\s*\d{1,2}\s*\]$/.test(c[1])) return false;
+  return true;
+}
 const loose = (l: string) => !l.includes('\t') && l.length <= 40 && !l.includes('\u25A1') && !/^(?:\(?\s*[a-z]{1,4}\s*\)|\d{1,2}\s*[.)]|question\s+\d)/i.test(l);
 
 /**
@@ -241,6 +248,16 @@ export function rebuildTables(lines: string[]): { lines: string[]; count: number
   let count = 0;
   let unclear = 0;
   for (let i = 0; i < lines.length; i++) {
+    // two columns (often "match the following"): the columns may be separate lists, so reading them row by row
+    // could suggest pairings that are really the answer. Marked for the supervisor instead.
+    let pairs = i;
+    while (pairs < lines.length && isPairRow(lines[pairs])) pairs++;
+    if (pairs - i >= 3) {
+      out.push(`[Unreadable table: ${lines.slice(i, pairs).map((l) => l.replace(/\t/g, ' | ')).join('. ')}]`);
+      unclear++;
+      i = pairs - 1;
+      continue;
+    }
     if (!isTableRow(lines[i])) {
       out.push(lines[i]);
       continue;

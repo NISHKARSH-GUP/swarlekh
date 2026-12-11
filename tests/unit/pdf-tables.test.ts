@@ -52,6 +52,18 @@ describe('rebuildTables', () => {
     const [q] = parseQuestions(`1. Prepare the balance sheet. ${r.lines[0]} (4 marks)`);
     expect(questionWarnings(q).join(' ')).toMatch(/could not be read reliably/);
   });
+  it('marks a two-column table instead of pairing its columns, which may be separate lists to match', () => {
+    const r = rebuildTables(['Match the following.', 'Lungs\tPumps blood', 'Heart\tFilters blood', 'Kidney\tExchange gases', '(a) Name one organ.\t[1]']);
+    expect(r).toEqual({
+      lines: ['Match the following.', '[Unreadable table: Lungs | Pumps blood. Heart | Filters blood. Kidney | Exchange gases]', '(a) Name one organ.\t[1]'],
+      count: 0,
+      unclear: 1,
+    });
+  });
+  it('does not take two lines with marks, or a pair of options, for a two-column table', () => {
+    const keep = ['(i) State Ohm\'s law.\t[2]', '(ii) Define power.\t[2]', '(iii) Define work.\t[2]', '(A) Venus\t(B) Mercury'];
+    expect(rebuildTables(keep).lines).toEqual(keep);
+  });
   it('leaves question lines, option lines and maths alone', () => {
     const keep = ['(i)\tState the law of floating bodies.\t[2]', '(A) Venus\t(B) Mercury\t(C) Mars\t(D) Earth', '1 \u25A1 x\t1\t1', '2\t0\t1'];
     expect(rebuildTables(keep)).toEqual({ lines: keep, count: 0, unclear: 0 });
