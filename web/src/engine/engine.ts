@@ -1175,7 +1175,8 @@ export class Engine {
           : this.feedback(heard, 'The answer is empty.', false);
       case 'replace': {
         if (!this.replaceAllowed()) return this.feedback(heard, 'Replace works in English and Hindi answers only for now.', false);
-        const r = replaceText(a, intent.from, intent.to);
+        if (intent.sentence && intent.sentence > S.length) return this.feedback(heard, `${noSuchSentence(a, intent.sentence)} Nothing changed.`, false);
+        const r = replaceText(a, intent.from, intent.to, intent.sentence === undefined ? undefined : intent.sentence || S.length);
         if (r.needsChoice) this.pendingReplace = { from: intent.from, to: intent.to };
         return this.edit(heard, 'replace', () => withReadBack(r));
       }

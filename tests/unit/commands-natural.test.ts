@@ -223,3 +223,48 @@ describe('append words to the end of a sentence', () => {
     expect(e.answer.sentences.map(sentenceText)).toEqual(['Plants make food using sunlight.', 'Oxygen is released.']);
   });
 });
+
+// "replace water with juice in sentence 1" wrote "juice in sentence 1" into the answer (third judging pass, 13 Dec 2026).
+describe('replace with the sentence named', () => {
+  it.each([
+    ['Replace water with juice in sentence 1.', { type: 'replace', from: 'water', to: 'juice', sentence: 1 }],
+    ['replace water with juice in line two', { type: 'replace', from: 'water', to: 'juice', sentence: 2 }],
+    ['replace water with juice in the second sentence', { type: 'replace', from: 'water', to: 'juice', sentence: 2 }],
+    ['replace water with juice of the third line', { type: 'replace', from: 'water', to: 'juice', sentence: 3 }],
+    ['replace water with juice in the last sentence', { type: 'replace', from: 'water', to: 'juice', sentence: 0 }],
+    ['replace water in sentence 2 with juice', { type: 'replace', from: 'water', to: 'juice', sentence: 2 }],
+    ['change water to juice in sentence 1', { type: 'replace', from: 'water', to: 'juice', sentence: 1 }],
+    ['replace line with curve in line 3', { type: 'replace', from: 'line', to: 'curve', sentence: 3 }],
+  ])('%s', (said, want) => expect(intent(said)).toEqual(want));
+
+  it('without a sentence number the words are kept as said', () => {
+    expect(intent('replace pen with pen holder in line')).toEqual({ type: 'replace', from: 'pen', to: 'pen holder in line' });
+    expect(intent('replace water with juice in sentence')).toEqual({ type: 'replace', from: 'water', to: 'juice in sentence' });
+    expect(intent('replace cell with tissue')).toEqual({ type: 'replace', from: 'cell', to: 'tissue' });
+  });
+
+  const paper: Paper = { id: 'p', title: 'Paper', language: 'en-IN', durationMin: 30, extraTimeMin: 0, questions: parseQuestions('1. Describe photosynthesis. (5 marks)\n2. Describe respiration. (5 marks)') };
+  const fresh = (): SessionState => ({ id: 's', paperId: 'p', createdAt: 0, updatedAt: 0, currentQuestion: 0, answers: {}, pieces: {}, log: [], submitted: false });
+  const make = () => new Engine({ paper, session: fresh(), stt: new MockStt(), tts: new SilentTts(0), capture: null, sync: new ServerSync(false), ephemeral: true, waits: { read: 50, edit: 150, landing: 300 } });
+
+  it('in the engine: only the named sentence changes, and it is read back', async () => {
+    const e = make();
+    await e.dictateText('Plants need water. Roots absorb water.');
+    await e.runCommandText('Replace water with juice in sentence 2.');
+    expect(e.answer.sentences.map(sentenceText)).toEqual(['Plants need water.', 'Roots absorb juice.']);
+    expect(e.captions.at(-1)!.text).toBe('Replaced "water" with "juice" in sentence 2. It now reads: Roots absorb juice.');
+    await e.runCommandText('undo');
+    expect(e.answer.sentences.map(sentenceText)).toEqual(['Plants need water.', 'Roots absorb water.']);
+  });
+  it('in the engine: "the last sentence", and a sentence without the word changes nothing', async () => {
+    const e = make();
+    await e.dictateText('Plants need water. Roots absorb water.');
+    await e.runCommandText('replace water with juice in the last sentence');
+    expect(e.answer.sentences.map(sentenceText)).toEqual(['Plants need water.', 'Roots absorb juice.']);
+    await e.runCommandText('replace water with juice in sentence 2');
+    expect(e.captions.at(-1)!.text).toBe('Sentence 2 does not contain "water". Nothing changed.');
+    expect(e.answer.sentences.map(sentenceText)).toEqual(['Plants need water.', 'Roots absorb juice.']);
+    await e.runCommandText('replace water with juice in sentence 9');
+    expect(e.captions.at(-1)!.text).toBe('There is no sentence 9. The answer has 2 sentences. Nothing changed.');
+  });
+});

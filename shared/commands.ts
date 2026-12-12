@@ -15,7 +15,8 @@ export type Intent =
   | { type: 'scratch' }
   | { type: 'delete_sentence'; n: number }
   | { type: 'delete_last' }
-  | { type: 'replace'; from: string; to: string }
+  /** sentence: the one named in "… in sentence 2" (0 means the last sentence); otherwise the whole answer. */
+  | { type: 'replace'; from: string; to: string; sentence?: number }
   | { type: 'add_after'; n: number }
   /** Words added to the end of a sentence. sentence 0 means the last sentence. */
   | { type: 'append'; sentence: number; text: string }
@@ -382,14 +383,23 @@ function matchOne(raw: string): MatchResult {
   if (rm) {
     // quotes and a leading "the word" are not part of the text ("replace the word cell with tissue")
     const bare = (x: string) => x.replace(/["“”‘’]/g, '').replace(/^(?:the\s+)?word\s+/i, '').replace(/^'|'$/g, '').trim();
-    const from = bare(rm[1]);
-    const to = bare(rm[2]);
+    // "replace water with juice in sentence 1": the ending names the sentence; it is not part of the new words
+    const where = (x: string) => {
+      const m = x.match(/^(.+?)\s+(?:in|of|on)\s+(?:the\s+)?(?:(?:sentence|line)\s+(.+)|(\S+)\s+(?:sentence|line))$/i);
+      const n = m ? sentenceRef(m[2] ?? m[3]) : null;
+      return m && n !== null ? { text: m[1], n } : { text: x, n: undefined };
+    };
+    const w2 = where(rm[2]);
+    const w1 = w2.n === undefined ? where(rm[1]) : { text: rm[1], n: undefined };
+    const sentence = w2.n ?? w1.n;
+    const from = bare(w1.text);
+    const to = bare(w2.text);
     const marked = /^(?:the\s+)?word\s+|^["“‘']/i.test(rm[1].trim());
     if (!marked && PRONOUN_SOURCE.test(from)) return { ok: false, heard, reason: 'no_match' };
     if (rm === ch && CHOICE_TARGET.test(to)) return { ok: false, heard, reason: 'no_match' };
     // "replace X with X" can never be intended; the recogniser normalised a misspelling. Do nothing.
     if (from && to && from.toLowerCase() === to.toLowerCase()) return { ok: false, heard, reason: 'low_confidence', suggestion: 'spell' };
-    if (from && to) return { ok: true, intent: { type: 'replace', from, to }, heard, confidence: 1 };
+    if (from && to) return { ok: true, intent: { type: 'replace', from, to, ...(sentence !== undefined ? { sentence } : {}) }, heard, confidence: 1 };
   }
 
   const ap = matchAppend(cleaned);

@@ -343,3 +343,15 @@ A second simulated mentor round ran against the build from #53. These changes co
   - The spoken help and the README list it, and the help audio was regenerated.
 - **Hold-to-talk checkbox.** The page treated every input as a text field, so Space on the focused "Hold Space to talk" checkbox unticked it instead of starting dictation. Only typed inputs, text areas, selects and editable text keep the keys now. A browser test that failed before the fix passes after it.
 - **Not changed.** COMMAND_KEYTERMS and the thresholds. Tests: tests/unit/commands-natural.test.ts, tests/unit/objective-ordinal.test.ts, and the checkbox test in tests/e2e/slice.spec.ts.
+
+
+## 55. "replace X with Y in sentence N" (third judging pass, 13 Dec 2026)
+
+"replace water with juice in sentence 1" wrote "juice in sentence 1" into the answer. The app itself asks for a sentence number when a word appears more than once, so this is a phrasing students will use.
+
+- **How it is parsed now.** A replace that ends with "in", "of" or "on" followed by a sentence or line and its number names that sentence. The number can be a digit, a number word, an ordinal ("in the second sentence") or "the last sentence". The same works with the qualifier after the old word ("replace water in sentence 2 with juice").
+- **Only that sentence changes,** and the changed sentence is read back.
+- **Nothing changes in these cases,** and the app says so:
+  - the sentence does not contain the word;
+  - the sentence does not exist ("There is no sentence 9 …").
+- **Unchanged.** Without a number the words are kept as said ("replace pen with pen holder in line"). Every other replace, in English and Hindi, parses as before. Tests are in tests/unit/commands-natural.test.ts.
