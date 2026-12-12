@@ -114,34 +114,44 @@ export function fold(word: string): string {
 
 const TEMPLATES: Template[] = [
   // navigation accepts the everyday verbs people use: go, change, switch, move, jump, skip, take me
-  ...T('next_question', 'next question', 'next', 'next one', 'move on', 'go forward', ...NAV_VERBS.map((v) => `${v} next question`)),
+  ...T('next_question', 'next question', 'next', 'next one', 'move on', 'go forward', ...NAV_VERBS.map((v) => `${v} next question`),
+    // natural phrasings heard in the live test (12 Dec 2026): refused before, all non-destructive
+    'skip', 'skip this question', 'skip this one', 'skip question', 'move on to next question', 'move on to next one', 'next one please',
+    ...NAV_VERBS.map((v) => `${v} next one`), 'go to next'),
   ...T('prev_question', 'previous question', 'previous', 'previous one', 'go back', 'back', 'last question', ...NAV_VERBS.map((v) => `${v} previous question`)),
-  ...T('goto_question', 'question {n}', 'open question {n}', 'show question {n}', 'show me question {n}', 'bring up question {n}', 'go question {n}', ...NAV_VERBS.map((v) => `${v} question {n}`)),
-  ...T('repeat_question', 'repeat the question', 'repeat question', 'read the question', 'read question', 'what is the question', 'repeat'),
-  ...T('read_answer', 'read my answer', 'read the answer', 'read answer', 'read everything', 'read all', 'read it all'),
-  ...T('read_sentence', 'read sentence {n}', 'read sentence number {n}', 'read line {n}'),
+  ...T('goto_question', 'go back to question {n}', 'back to question {n}', 'return to question {n}', 'question {n}', 'open question {n}', 'show question {n}', 'show me question {n}', 'bring up question {n}', 'go question {n}', ...NAV_VERBS.map((v) => `${v} question {n}`)),
+  ...T('repeat_question', 'repeat the question', 'repeat question', 'read the question', 'read question', 'what is the question', 'repeat',
+    'read the question again', 'repeat the question again', 'what was the question', 'what is the question again', 'which question am i on', 'where am i',
+    'repeat that', 'repeat it', 'say that again', 'say it again'),
+  ...T('read_answer', 'read my answer', 'read the answer', 'read answer', 'read everything', 'read all', 'read it all',
+    'what did i write', 'what have i written', 'what have i written so far', 'read my answer back', 'read my answer back to me', 'read me my answer'),
+  ...T('read_sentence', 'read sentence {n}', 'read sentence number {n}', 'read line {n}', 'read {o} sentence', 'read {o} line'),
   ...T('read_last', 'read the last sentence', 'read last sentence', 'read the last line'),
   ...T('read_from', 'read from sentence {n}', 'read from {n}', 'read from line {n}'),
   ...T('read_back', 'read that back', 'read back', 'read that', 'read it back', 'what did i say'),
   ...T('spell', 'spell {w}', 'spell the word {w}', 'spell word {w}'),
-  ...T('scratch', 'scratch that', 'scratch', 'strike that', 'delete that', 'remove that', 'scrap that'),
-  ...T('delete_sentence', 'delete sentence {n}', 'delete sentence number {n}', 'remove sentence {n}', 'delete line {n}'),
-  ...T('delete_last', 'delete the last sentence', 'delete last sentence', 'remove the last sentence', 'remove last sentence'),
+  ...T('scratch', 'scratch that', 'scratch', 'strike that', 'delete that', 'remove that', 'scrap that', 'erase that', 'erase it', 'delete it', 'remove it'),
+  ...T('delete_sentence', 'delete sentence {n}', 'delete sentence number {n}', 'remove sentence {n}', 'delete line {n}', 'delete {o} sentence', 'remove {o} sentence'),
+  ...T('delete_last', 'delete the last sentence', 'delete last sentence', 'remove the last sentence', 'remove last sentence', 'delete the last line', 'delete last line', 'remove the last line', 'remove last line'),
   ...T('add_after', 'add after sentence {n}', 'add after {n}', 'insert after sentence {n}', 'add after line {n}'),
-  ...T('new_paragraph', 'new paragraph', 'next paragraph', 'paragraph'),
+  ...T('new_paragraph', 'new paragraph', 'next paragraph', 'paragraph', 'new line', 'next line'),
   ...T('new_point', 'new point', 'next point', 'new bullet', 'point'),
   ...T('undo', 'undo', 'undo that', 'undo it'),
   ...T('redo', 'redo', 'redo that', 'redo it', 'put it back', 'put that back', 'bring it back'),
-  ...T('time_left', 'time left', 'how much time', 'how much time is left', 'how much time left', 'what is the time left', 'time'),
-  ...T('word_count', 'word count', 'how many words', 'count words', 'words'),
-  ...T('unanswered', 'which questions are unanswered', 'unanswered questions', 'unanswered', 'which are unanswered', 'what is left'),
-  ...T('submit', 'submit', 'submit the paper', 'submit paper', 'submit my answers', 'finish', 'i am done'),
+  ...T('time_left', 'time left', 'how much time', 'how much time is left', 'how much time left', 'what is the time left', 'time',
+    'how much time do i have', 'how much time do i have left', 'how many minutes are left', 'how many minutes left', 'whats the time', 'what is the time', 'time remaining', 'how long do i have'),
+  ...T('word_count', 'word count', 'how many words', 'count words', 'words', 'how many words have i written', 'how many words so far'),
+  ...T('unanswered', 'which questions are unanswered', 'unanswered questions', 'unanswered', 'which are unanswered', 'what is left',
+    'which questions are left', 'what questions are left', 'which questions have i not answered'),
+  // submitting always asks for confirm first, so these are safe
+  ...T('submit', 'submit', 'submit the paper', 'submit paper', 'submit my answers', 'finish', 'i am done',
+    'submit my paper', 'submit my exam', 'submit the exam', 'im finished', 'i am finished', 'im done', 'hand in', 'hand in my paper'),
   ...T('confirm', 'confirm', 'yes confirm', 'yes', 'confirmed'),
-  ...T('cancel', 'cancel', 'no cancel', 'no', 'go back to writing'),
+  ...T('cancel', 'cancel', 'no cancel', 'no', 'go back to writing', 'cancel that', 'never mind', 'dont submit', 'no dont submit', 'not yet', 'keep writing'),
   ...T('help', 'help', 'what can i say', 'commands', 'help me'),
   ...T('stop', 'stop', 'stop reading', 'quiet', 'silence'),
-  ...T('speech_faster', 'faster', 'speak faster', 'read faster', 'talk faster', 'go faster', 'speed up', 'faster please', 'more faster'),
-  ...T('speech_slower', 'slower', 'speak slower', 'read slower', 'talk slower', 'go slower', 'slow down', 'speak slowly', 'read slowly'),
+  ...T('speech_faster', 'faster', 'speak faster', 'read faster', 'talk faster', 'go faster', 'speed up', 'faster please', 'more faster', 'a bit faster', 'a little faster', 'speak a bit faster', 'speak a little faster'),
+  ...T('speech_slower', 'slower', 'speak slower', 'read slower', 'talk slower', 'go slower', 'slow down', 'speak slowly', 'read slowly', 'a bit slower', 'a little slower', 'speak a bit slower', 'speak a little slower'),
   // internal choice: which of two alternatives is marked ("mark" as in marking, never "mark" a word)
   ...T('choose_question', 'mark question {n}', 'choose question {n}', 'select question {n}', 'pick question {n}', 'i choose question {n}', 'mark question {n} for marking',
     'mark this question', 'choose this question', 'select this question', 'mark this one', 'choose this one', 'i choose this one', 'i choose this question'),
@@ -218,6 +228,8 @@ function wordScore(heard: string, lit: string): number {
   return 0;
 }
 
+const ORDINAL_WORD = /^(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))$/;
+
 interface Attempt {
   intent: Intent;
   score: number;
@@ -240,6 +252,16 @@ function tryTemplate(tpl: Template, tokens: string[]): Attempt | null {
       n = num.value;
       i += num.consumed;
       total += num.exact ? 1 : 0.8;
+      continue;
+    }
+    if (p === '{o}') {
+      // an ordinal only ("second", "2nd"): a count ("two sentences") must never pick a sentence to delete
+      if (!ORDINAL_WORD.test(tokens[i] ?? '')) return null;
+      const num = readNumber(tokens, i);
+      if (!num) return null;
+      n = num.value;
+      i += num.consumed;
+      total += 1;
       continue;
     }
     if (p === '{w}') {
@@ -267,6 +289,9 @@ function tryTemplate(tpl: Template, tokens: string[]): Attempt | null {
 }
 
 const REPLACE_RE = /^(?:please\s+)?(?:replace|change|replays|replaced)\s+(.+?)\s+(?:with|by|into|width|wit)\s+(.+?)$/i;
+/** "change cell to tissue". Not navigation or a blank ("change to question 2", "change blank 2 to …" are other commands). */
+const CHANGE_RE = /^(?:please\s+)?change\s+(.+?)\s+to\s+(.+?)$/i;
+const CHANGE_NOT_TEXT = /^(?:to|the|question|blank|next|previous|speed)\b/i;
 /** Hindi: "X की जगह Y लिखो" (write Y in place of X) and "X को Y से बदलो" (change X to Y). */
 const REPLACE_HI = [
   /^(?:कृपया\s+)?(.+?)\s+की\s+जगह\s+(.+?)\s+(?:लिखो|लिख\s+दो|लिखिए|लिखें|करो|कर\s+दो|डालो)$/u,
@@ -301,10 +326,13 @@ function matchOne(raw: string): MatchResult {
 
   // replace X with Y: keep the user's words verbatim
   const cleaned = heard.replace(/[.?!।"“”]+$/g, '').replace(/^["“]|["”]$/g, '').trim();
-  const rm = cleaned.match(REPLACE_RE) ?? REPLACE_HI.map((re) => cleaned.normalize('NFC').match(re)).find(Boolean) ?? null;
+  const ch = cleaned.match(CHANGE_RE);
+  const rm = cleaned.match(REPLACE_RE) ?? (ch && !CHANGE_NOT_TEXT.test(ch[1]) ? ch : null) ?? REPLACE_HI.map((re) => cleaned.normalize('NFC').match(re)).find(Boolean) ?? null;
   if (rm) {
-    const from = rm[1].replace(/^["“'‘]|["”'’]$/g, '').trim();
-    const to = rm[2].replace(/^["“'‘]|["”'’]$/g, '').trim();
+    // quotes and a leading "the word" are not part of the text ("replace the word cell with tissue")
+    const bare = (x: string) => x.replace(/["“”‘’]/g, '').replace(/^(?:the\s+)?word\s+/i, '').replace(/^'|'$/g, '').trim();
+    const from = bare(rm[1]);
+    const to = bare(rm[2]);
     // "replace X with X" can never be intended; the recogniser normalised a misspelling. Do nothing.
     if (from && to && from.toLowerCase() === to.toLowerCase()) return { ok: false, heard, reason: 'low_confidence', suggestion: 'spell' };
     if (from && to) return { ok: true, intent: { type: 'replace', from, to }, heard, confidence: 1 };
@@ -316,16 +344,40 @@ function matchOne(raw: string): MatchResult {
     if (a && (!best || a.score > best.score)) best = a;
   }
   if (!best) {
-    // find which command it looked like, for the help offer
-    const first = tokens.find((t) => !FILLER.has(t));
-    const guess = first ? TEMPLATES.find((tpl) => wordScore(first, tpl.pattern.split(' ')[0]) > 0)?.intent : undefined;
-    return { ok: false, heard, reason: 'no_match', suggestion: guess };
+    return { ok: false, heard, reason: 'no_match', suggestion: guessIntent(tokens) };
   }
   // changing which answer is marked is not destructive (nothing is lost) but demands the same certainty
   const need = DESTRUCTIVE.has(best.intent.type) || best.intent.type === 'choose_question' ? MIN_CONFIDENCE_DESTRUCTIVE : MIN_CONFIDENCE;
   if (best.score < need) return { ok: false, heard, reason: 'low_confidence', suggestion: best.intent.type };
   return { ok: true, intent: best.intent, heard, confidence: best.score };
 }
+
+/** Which command an unmatched phrase was probably reaching for, from its keywords (for "Did you mean …?"). */
+function guessIntent(tokens: string[]): IntentType | undefined {
+  const has = (...w: string[]) => w.some((x) => tokens.includes(x));
+  if (has('time', 'minutes', 'clock')) return 'time_left';
+  if (has('submit', 'finished', 'finish')) return 'submit';
+  if (has('cancel')) return 'cancel';
+  if (has('question', 'questions') && tokens.some((t, i) => readNumber(tokens, i)?.exact && t !== 'one')) return 'goto_question';
+  if (has('unanswered', 'left') && has('question', 'questions')) return 'unanswered';
+  if (has('skip', 'next')) return 'next_question';
+  if (has('previous', 'back') && !has('read')) return 'prev_question';
+  if (has('words', 'word')) return 'word_count';
+  if (has('again', 'repeat')) return 'repeat_question';
+  if (has('answer', 'write', 'wrote', 'written')) return 'read_answer';
+  if (has('help', 'commands')) return 'help';
+  if (has('faster', 'quicker')) return 'speech_faster';
+  if (has('slower', 'slowly')) return 'speech_slower';
+  return undefined;
+}
+
+/** How to say each suggestible command, for "Did you mean …?" (destructive commands are never suggested). */
+export const SAY_COMMAND: Partial<Record<IntentType, string>> = {
+  next_question: 'next question', prev_question: 'previous question', goto_question: 'go to question, and its number',
+  repeat_question: 'repeat the question', read_answer: 'read my answer', read_sentence: 'read sentence, and its number',
+  read_last: 'read the last sentence', time_left: 'time left', word_count: 'word count', unanswered: 'unanswered',
+  submit: 'submit', cancel: 'cancel', help: 'what can I say', speech_faster: 'faster', speech_slower: 'slower',
+};
 
 /** Key terms sent to the recogniser for command clips (Sarvam allows up to 50). */
 /**

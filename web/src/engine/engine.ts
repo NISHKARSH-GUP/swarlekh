@@ -2,7 +2,7 @@
 // so tests and the scripted demo can drive it directly.
 import type { Answer, LanguageCode, Paper, Piece, SessionState } from '../../../shared/types';
 import { cleanText, wordCount } from '../../../shared/cleanup';
-import { matchCommand, COMMAND_KEYTERMS, COMMAND_KEYTERMS_HI, normalise, type Intent } from '../../../shared/commands';
+import { matchCommand, COMMAND_KEYTERMS, COMMAND_KEYTERMS_HI, SAY_COMMAND, normalise, type Intent } from '../../../shared/commands';
 import { readNumber } from '../../../shared/numbers';
 import { questionKeyterms } from '../../../shared/keyterms';
 import { HELP_SHORT, HELP_FULL, HELP_HI } from '../../../shared/phrases';
@@ -1076,9 +1076,11 @@ export class Engine {
     if (!m.ok) {
       this.log('command-unmatched', heard);
       this.commit();
-      const said = heard
-        ? `I heard "${heard.replace(/[.?!।]+$/, '')}". I did not change anything. Say help for the list of commands.`
-        : 'I did not hear a command.';
+      // the words are read back so the student knows what was heard; a mishearing that lands on a swear word is not
+      // spoken aloud. If the phrase was reaching for a safe command, name it (nothing is ever run from a guess).
+      const echo = heard.replace(/[.?!।]+$/, '').replace(SWEAR, '…');
+      const hint = m.suggestion && SAY_COMMAND[m.suggestion] ? ` Did you mean ${SAY_COMMAND[m.suggestion]}? Hold C and say it.` : ' Say help for the list of commands.';
+      const said = heard ? `I heard "${echo}". I did not change anything.${hint}` : 'I did not hear a command.';
       return this.feedback(heard, said, false);
     }
     this.log('command', m.intent.type);
@@ -1405,6 +1407,9 @@ export class Engine {
 /** Said when there is no question to move to (arrow keys and voice alike). */
 const FIRST_QUESTION = 'There is no question before this one.';
 const LAST_QUESTION = 'The question paper ends after this question.';
+
+/** Swear words a recogniser can produce from an ordinary command ("word count"); never spoken back. */
+const SWEAR = /\b(?:cunt|fuck\w*|shit\w*|bitch\w*|bastard|asshole|dick|cock|pussy|chutiya|madarchod|behenchod|bhenchod)\b/gi;
 
 /** Waits for dictation still being written down (ms): before any command; before a change; when listening stops. */
 const READ_WAIT_MS = 3000;

@@ -303,3 +303,15 @@ The uncommitted #49 fixes and the #50 arrow keys were reviewed once more in the 
 ## 52. Blanks written as underscores are read as "dash" (owner's request, 11 Dec 2026)
 
 In an ICSE History and Civics paper, a multiple-choice question with a blank ("The International Court of Justice has ____ judges.") was read aloud as "underscore underscore …". Any run of two or more underscores, spaced or not, is now spoken as "dash". The text on screen and on the answer sheet is unchanged. Fill-in-the-blank questions already name their blanks ("blank 1"). Across the 270 papers, 658 questions contain underscores, and none of them now reads an underscore aloud.
+
+
+## 53. Natural phrasings for commands, and "Did you mean …?" (live test, 12 Dec 2026)
+
+A live test through Docker had real Sarvam speech saying 50 commands the way a first-time user might. Many safe ones were refused ("skip this question", "what did I write", "how much time do I have", "go back to question 2"). A refusal never changes the answer, but a refusal with no hint leaves the student stuck.
+
+- **More phrasings.** Each one maps to an existing command. None is a new action. They include: skip, go back to question N, read the second sentence, what did I write, how much time do I have, which questions are left, I'm finished (still asks to confirm), never mind, say that again, delete the last line, erase that, a bit faster or slower, and new line.
+- **Ordinals only where a number would be risky.** "read the second sentence" and "delete the first sentence" take only ordinal words (first, 2nd, …), so "delete two sentences" can never become "delete sentence 2".
+- **"change X to Y"** is now read like "replace X with Y". Quotes and a leading "the word" are dropped. It is not read that way when X is "to", "the", "question", "blank", "next", "previous" or "speed".
+- **The refusal names a likely command, but only a safe one.** Key words decide the hint: "minutes" suggests time left, "submit" suggests submit (which still asks to confirm). The reply is: I heard "…". I did not change anything. Did you mean time left? Hold C and say it. Commands that delete or replace are never suggested. When no safe command fits, the reply is the old "Say help for the list of commands." Nothing is ever run from a guess.
+- **Swear words in the echo are blanked.** The refusal reads the misheard words back, and one recognition result in the live test held a swear word.
+- **Not changed.** The words sent to Sarvam to bias recognition (COMMAND_KEYTERMS), the confidence thresholds, and every documented command. Of the 50 live phrasings, 46 now work. The other four are refused on purpose: "start over" and "clear everything" would wipe work, and "make it bigger" and "pause" are not features. Tests: tests/unit/commands-natural.test.ts (44).
