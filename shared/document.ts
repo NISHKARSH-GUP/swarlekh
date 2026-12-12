@@ -77,6 +77,27 @@ export function deleteSentence(answer: Answer, n: number): EditResult {
   return { answer: { ...answer, sentences }, changed: true, say: `Deleted sentence ${n}: ${sentenceText(answer.sentences[n - 1])}` };
 }
 
+/**
+ * Add words to the end of sentence n, before its full stop: "…using chlorophyll, sunlight." + "and water" →
+ * "…using chlorophyll, sunlight and water." The words are a new part with no recording behind them. A spoken
+ * "comma" at the start becomes a comma.
+ */
+export function appendToSentence(answer: Answer, n: number, text: string): EditResult {
+  if (n < 1 || n > answer.sentences.length) return { answer, changed: false, say: noSuchSentence(answer, n) };
+  const comma = /^\s*(?:comma\s+|,\s*)/i.test(text);
+  const words = text.replace(/^\s*(?:comma\s+|,\s*)/i, '').replace(/[.?!।]+$/u, '').trim();
+  if (!words) return { answer, changed: false, say: 'I did not hear the words to add. Nothing changed.' };
+  const s = answer.sentences[n - 1];
+  const parts = [...s.parts];
+  const last = parts[parts.length - 1];
+  const end = last.text.match(/[.?!।]["”')\]]*$/u)?.[0] ?? '';
+  parts[parts.length - 1] = { ...last, text: last.text.slice(0, last.text.length - end.length).replace(/,\s*$/, '') + (comma ? ',' : '') };
+  parts.push({ pieceId: null, text: words + end });
+  const sentences = answer.sentences.map((x, i) => (i === n - 1 ? { ...x, parts } : x));
+  const now = sentenceText(sentences[n - 1]);
+  return { answer: { ...answer, sentences }, changed: true, say: `Added to sentence ${n}. It now reads: ${now}` };
+}
+
 export function noSuchSentence(answer: Answer, n: number): string {
   const c = answer.sentences.length;
   if (c === 0) return 'The answer is empty.';

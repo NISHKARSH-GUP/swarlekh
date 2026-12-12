@@ -116,3 +116,22 @@ test('hold to talk: Space held records one clip; let go and it is transcribed an
   expect(clips[0].size).toBeGreaterThan(44 + 1.8 * 32000); // 1.5 s held + pre-roll, 32 kB a second
   await expect(page.getByRole('button', { name: /Hold to talk/ })).toBeVisible();
 });
+
+// The checkbox says "Hold Space to talk". Pressing Space while it has focus must start dictation, not untick it.
+test('hold to talk: Space on the focused checkbox records, and the box stays ticked', async ({ page }) => {
+  await page.goto('/write?new');
+  await page.getByRole('button', { name: /Begin/ }).waitFor();
+  await page.keyboard.press('Space'); // begin
+  await expect(page.getByTestId('caption')).toContainText('Question 1 of 3');
+  const box = page.getByLabel('Hold Space to talk (for noisy rooms)');
+  await box.check();
+  await box.focus();
+  await page.keyboard.press('Escape'); // stop the question being read
+  await page.waitForTimeout(700);
+  await page.keyboard.down('Space');
+  await expect(page.getByRole('button', { name: /Recording… let go to stop/ })).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.keyboard.up('Space');
+  await expect(page.getByRole('button', { name: /Recording… let go to stop/ })).toBeHidden();
+  await expect(box).toBeChecked();
+});

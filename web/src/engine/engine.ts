@@ -9,7 +9,7 @@ import { HELP_SHORT, HELP_FULL, HELP_HI } from '../../../shared/phrases';
 import { describeQuestion } from '../../../shared/describe';
 export { HELP_FULL };
 import {
-  appendPiece, removePiece, deleteSentence, replaceText, sentenceText, answerWords, noSuchSentence, newId, History,
+  appendPiece, removePiece, deleteSentence, replaceText, appendToSentence, sentenceText, answerWords, noSuchSentence, newId, History,
 } from '../../../shared/document';
 import { ClipError, KeyNotSetError, NetworkError, type SttProvider } from '../speech/stt';
 import { nextRate, type TtsProvider } from '../speech/tts';
@@ -1228,6 +1228,11 @@ export class Engine {
         const w = closestWord(intent.word, S.map(sentenceText).join(' ')) ?? intent.word;
         return this.feedback(heard, `${w}: ${[...w].join(', ')}.`, false);
       }
+      case 'append': {
+        if (!S.length) return this.feedback(heard, 'The answer is empty. Press Space to dictate.', false);
+        const n = intent.sentence || S.length;
+        return this.edit(heard, 'add', () => appendToSentence(a, n, intent.text));
+      }
       case 'add_after': {
         if (intent.n < 0 || intent.n > S.length) return this.feedback(heard, noSuchSentence(a, intent.n), false);
         this.insertChain = [intent.n === 0 ? null : S[intent.n - 1].id];
@@ -1364,6 +1369,7 @@ export class Engine {
       case 'replace':
       case 'spell':
       case 'add_after':
+      case 'append':
       case 'new_paragraph':
       case 'new_point':
         return this.feedback(heard, `That works in written answers. This is ${what}. To change your answer, press Space and say the new one.`, false);
@@ -1417,7 +1423,7 @@ const EDIT_WAIT_MS = 12000;
 const LANDING_WAIT_MS = 15000;
 /** Commands that act on the dictated text, so they must not run before the pieces before them have landed. */
 const WAITS_FOR_DICTATION = new Set<Intent['type']>([
-  'scratch', 'delete_sentence', 'delete_last', 'replace', 'undo', 'redo', 'add_after', 'confirm',
+  'scratch', 'delete_sentence', 'delete_last', 'replace', 'undo', 'redo', 'add_after', 'append', 'confirm',
   // these decide where the next words go, so the words spoken before them must land first
   'new_paragraph', 'new_point', 'goto_blank',
 ]);
@@ -1449,7 +1455,7 @@ function sentenceNumberReply(tokens: string[]) {
 }
 /** Commands refused once the paper is submitted. */
 const CHANGES_ANSWERS = new Set<Intent['type']>([
-  'scratch', 'delete_sentence', 'delete_last', 'replace', 'undo', 'redo', 'add_after', 'new_paragraph', 'new_point',
+  'scratch', 'delete_sentence', 'delete_last', 'replace', 'undo', 'redo', 'add_after', 'append', 'new_paragraph', 'new_point',
   'goto_blank', 'choose_question', 'submit', 'confirm',
 ]);
 

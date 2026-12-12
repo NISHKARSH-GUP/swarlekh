@@ -18,10 +18,13 @@ const STATE_LABEL: Record<UiState, string> = {
 };
 const STATE_ICON: Record<UiState, string> = { idle: '○', listening: '●', command: '◆', speaking: '▶' };
 
+/** Fields that need the keys for typing. A checkbox is not one: Space there must start dictation, not untick it. */
+const TYPED_INPUT = new Set(['', 'text', 'search', 'email', 'number', 'password', 'tel', 'url']);
 function isTextField(el: EventTarget | null) {
   const e = el as HTMLElement | null;
   if (!e) return false;
-  return e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT' || e.isContentEditable;
+  if (e.tagName === 'INPUT') return TYPED_INPUT.has(((e as HTMLInputElement).getAttribute('type') ?? '').toLowerCase());
+  return e.tagName === 'TEXTAREA' || e.tagName === 'SELECT' || e.isContentEditable;
 }
 
 type Ctx = { engine: Engine; health: Health; restored: boolean; driver?: DemoDriver };

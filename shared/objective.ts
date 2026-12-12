@@ -107,6 +107,9 @@ export type McqResult =
 const LETTER_AFTER_OPTION: Record<string, string> = {
   a: 'a', ay: 'a', eh: 'a', of: 'a', b: 'b', be: 'b', bee: 'b', c: 'c', see: 'c', sea: 'c', she: 'c', d: 'd', dee: 'd', di: 'd', the: 'd', e: 'e',
 };
+/** "option two", and "the second one" (an ordinal alone, used only when no option's own words match). */
+const NUMBER_WORD: Record<string, number> = { one: 0, two: 1, to: 1, too: 1, three: 2, four: 3, for: 3, five: 4 };
+const ORDINAL: Record<string, number> = { first: 0, '1st': 0, second: 1, '2nd': 1, third: 2, '3rd': 2, fourth: 3, '4th': 3, fifth: 4, '5th': 4 };
 const STOP = new Set(['the', 'an', 'of', 'is', 'it', 'its', 'and', 'to', 'in', 'my', 'answer', 'this', 'that', 'option', 'का', 'की', 'के', 'है', 'और']);
 
 function near(a: string, b: string) {
@@ -150,7 +153,8 @@ export function readMcq(text: string, options: string[]): McqResult {
   for (let i = 0; i < t.length; i++) {
     if (t[i] === 'option' && i + 1 < t.length) {
       const l = LETTER_AFTER_OPTION[t[i + 1]];
-      const n = /^\d$/.test(t[i + 1]) ? Number(t[i + 1]) - 1 : l ? l.charCodeAt(0) - 97 : -1;
+      const w = t[i + 1];
+      const n = /^\d$/.test(w) ? Number(w) - 1 : l ? l.charCodeAt(0) - 97 : w in NUMBER_WORD ? NUMBER_WORD[w] : w in ORDINAL ? ORDINAL[w] : -1;
       if (n >= 0 && n < options.length) {
         letters.push(n);
         i++;
@@ -163,6 +167,11 @@ export function readMcq(text: string, options: string[]): McqResult {
   // a letter on its own ("B.") counts only when it is the whole answer
   if (!letters.length && content.length === 1 && /^[a-e]$/.test(content[0])) {
     const n = content[0].charCodeAt(0) - 97;
+    if (n < options.length) return { ok: true, index: n, via: 'letter' };
+  }
+  // "the second one", "the third option": an ordinal on its own, and only if it is not one of the options' words
+  if (!letters.length && content.length === 1 && content[0] in ORDINAL && !options.some((o) => tokens(o).includes(content[0]))) {
+    const n = ORDINAL[content[0]];
     if (n < options.length) return { ok: true, index: n, via: 'letter' };
   }
   const distinct = [...new Set(letters)];

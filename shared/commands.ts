@@ -17,6 +17,8 @@ export type Intent =
   | { type: 'delete_last' }
   | { type: 'replace'; from: string; to: string }
   | { type: 'add_after'; n: number }
+  /** Words added to the end of a sentence. sentence 0 means the last sentence. */
+  | { type: 'append'; sentence: number; text: string }
   | { type: 'new_paragraph' }
   | { type: 'new_point' }
   | { type: 'undo' }
@@ -77,9 +79,9 @@ const HINDI: Template[] = [
   ...T('add_after', 'वाक्य {n} के बाद जोड़ो', '{n} वाक्य के बाद जोड़ो', 'वाक्य {n} के बाद लिखो'),
   ...T('new_paragraph', 'नया अनुच्छेद', 'नया पैरा', 'नया paragraph', 'अगला अनुच्छेद'),
   ...T('new_point', 'नया बिंदु', 'अगला बिंदु', 'नया point', 'अगला point'),
-  ...T('undo', 'वापस करो', 'पहले जैसा करो', 'पहले जैसा कर दो', 'वापस कर दो'),
+  ...T('undo', 'पूर्ववत करो', 'पूर्ववत', 'पूर्ववत कर दो', 'वापस करो', 'पहले जैसा करो', 'पहले जैसा कर दो', 'वापस कर दो'),
   ...T('redo', 'फिर से करो', 'दोबारा करो', 'वापस लाओ', 'फिर से कर दो'),
-  ...T('time_left', 'कितना समय बचा है', 'कितना समय बचा', 'समय कितना बचा है', 'कितना टाइम बचा है', 'बचा हुआ समय', 'समय'),
+  ...T('time_left', 'कितना समय बचा है', 'कितना समय बचा', 'समय कितना बचा है', 'कितना टाइम बचा है', 'बचा हुआ समय', 'समय', 'समय कितना है', 'कितना समय है', 'समय कितना'),
   ...T('word_count', 'कितने शब्द', 'कितने शब्द हुए', 'कितने शब्द हैं', 'शब्द गिनो', 'शब्द संख्या'),
   ...T('unanswered', 'कौन से प्रश्न बाकी हैं', 'कौन से सवाल बाकी हैं', 'बाकी प्रश्न', 'बाकी सवाल', 'क्या बाकी है'),
   ...T('submit', 'जमा करो', 'जमा कर दो', 'पेपर जमा करो', 'उत्तर जमा करो'),
@@ -118,8 +120,11 @@ const TEMPLATES: Template[] = [
     // natural phrasings heard in the live test (12 Dec 2026): refused before, all non-destructive
     'skip', 'skip this question', 'skip this one', 'skip question', 'move on to next question', 'move on to next one', 'next one please',
     ...NAV_VERBS.map((v) => `${v} next one`), 'go to next'),
-  ...T('prev_question', 'previous question', 'previous', 'previous one', 'go back', 'back', 'last question', ...NAV_VERBS.map((v) => `${v} previous question`)),
-  ...T('goto_question', 'go back to question {n}', 'back to question {n}', 'return to question {n}', 'question {n}', 'open question {n}', 'show question {n}', 'show me question {n}', 'bring up question {n}', 'go question {n}', ...NAV_VERBS.map((v) => `${v} question {n}`)),
+  ...T('prev_question', 'previous question', 'previous', 'previous one', 'go back', 'back', ...NAV_VERBS.map((v) => `${v} previous question`)),
+  ...T('goto_question', 'go back to question {n}', 'back to question {n}', 'return to question {n}', 'question {n}', 'open question {n}', 'show question {n}', 'show me question {n}', 'bring up question {n}', 'go question {n}', ...NAV_VERBS.map((v) => `${v} question {n}`),
+    // second judging pass (12 Dec 2026): ordinals, and "read question 3" (going to a question reads it aloud)
+    '{o} question', 'open {o} question', ...NAV_VERBS.map((v) => `${v} {o} question`), 'read question {n}',
+    'i want to go to question {n}', 'i want question {n}', 'i want to see question {n}'),
   ...T('repeat_question', 'repeat the question', 'repeat question', 'read the question', 'read question', 'what is the question', 'repeat',
     'read the question again', 'repeat the question again', 'what was the question', 'what is the question again', 'which question am i on', 'where am i',
     'repeat that', 'repeat it', 'say that again', 'say it again'),
@@ -131,7 +136,8 @@ const TEMPLATES: Template[] = [
   ...T('read_back', 'read that back', 'read back', 'read that', 'read it back', 'what did i say'),
   ...T('spell', 'spell {w}', 'spell the word {w}', 'spell word {w}'),
   ...T('scratch', 'scratch that', 'scratch', 'strike that', 'delete that', 'remove that', 'scrap that', 'erase that', 'erase it', 'delete it', 'remove it'),
-  ...T('delete_sentence', 'delete sentence {n}', 'delete sentence number {n}', 'remove sentence {n}', 'delete line {n}', 'delete {o} sentence', 'remove {o} sentence'),
+  ...T('delete_sentence', 'delete sentence {n}', 'delete sentence number {n}', 'remove sentence {n}', 'delete line {n}', 'delete {o} sentence', 'remove {o} sentence',
+    'erase sentence {n}', 'erase line {n}', 'remove line {n}', 'scratch sentence {n}', 'strike sentence {n}', 'erase {o} sentence', 'delete {o} line', 'erase {o} line'),
   ...T('delete_last', 'delete the last sentence', 'delete last sentence', 'remove the last sentence', 'remove last sentence', 'delete the last line', 'delete last line', 'remove the last line', 'remove last line'),
   ...T('add_after', 'add after sentence {n}', 'add after {n}', 'insert after sentence {n}', 'add after line {n}'),
   ...T('new_paragraph', 'new paragraph', 'next paragraph', 'paragraph', 'new line', 'next line'),
@@ -146,7 +152,7 @@ const TEMPLATES: Template[] = [
   // submitting always asks for confirm first, so these are safe
   ...T('submit', 'submit', 'submit the paper', 'submit paper', 'submit my answers', 'finish', 'i am done',
     'submit my paper', 'submit my exam', 'submit the exam', 'im finished', 'i am finished', 'im done', 'hand in', 'hand in my paper'),
-  ...T('confirm', 'confirm', 'yes confirm', 'yes', 'confirmed'),
+  ...T('confirm', 'confirm', 'yes confirm', 'yes', 'confirmed', 'yes submit', 'confirm submit', 'yes submit it', 'yes submit the paper', 'yes please submit'),
   ...T('cancel', 'cancel', 'no cancel', 'no', 'go back to writing', 'cancel that', 'never mind', 'dont submit', 'no dont submit', 'not yet', 'keep writing'),
   ...T('help', 'help', 'what can i say', 'commands', 'help me'),
   ...T('stop', 'stop', 'stop reading', 'quiet', 'silence'),
@@ -292,11 +298,56 @@ const REPLACE_RE = /^(?:please\s+)?(?:replace|change|replays|replaced)\s+(.+?)\s
 /** "change cell to tissue". Not navigation or a blank ("change to question 2", "change blank 2 to …" are other commands). */
 const CHANGE_RE = /^(?:please\s+)?change\s+(.+?)\s+to\s+(.+?)$/i;
 const CHANGE_NOT_TEXT = /^(?:to|the|question|blank|next|previous|speed)\b/i;
+/** "change it to b" names no word in the answer: refused unless marked ("the word it", or quoted). */
+const PRONOUN_SOURCE = /^(?:it|this|that|these|those|them|everything|all|this one|that one|my answer|the answer|answer|यह|ये|इसे|इसको|वह|वो|उसे|सब)$/i;
+/** "change … to b" or "… to true" is an answer to a choice question, not an edit. */
+const CHOICE_TARGET = /^(?:option\s+)?(?:[a-e]|true|false)$/i;
 /** Hindi: "X की जगह Y लिखो" (write Y in place of X) and "X को Y से बदलो" (change X to Y). */
 const REPLACE_HI = [
   /^(?:कृपया\s+)?(.+?)\s+की\s+जगह\s+(.+?)\s+(?:लिखो|लिख\s+दो|लिखिए|लिखें|करो|कर\s+दो|डालो)$/u,
   /^(?:कृपया\s+)?(.+?)\s+को\s+(.+?)\s+(?:से|में)\s+(?:बदलो|बदल\s+दो|बदलिए|बदलें)$/u,
 ];
+
+/**
+ * "append carbon dioxide at the end of line 1", "add oxygen to sentence 2", "add water at the end of the last
+ * sentence", "वाक्य 1 के अंत में ऑक्सीजन जोड़ो". The words are kept as said; the sentence must be named.
+ */
+const APPEND_VERB = '(?:please\\s+)?(?:append|appends|upend|add)';
+const APPEND_RE = [
+  new RegExp(`^${APPEND_VERB}[\\s,]+(.+?)\\s+(?:at|to)\\s+(?:the\\s+)?end\\s+of\\s+(?:the\\s+)?(?:line|sentence)\\s+(.+)$`, 'i'),
+  new RegExp(`^${APPEND_VERB}[\\s,]+(.+?)\\s+(?:at|to)\\s+(?:the\\s+)?end\\s+of\\s+(?:the\\s+)?(.+?)\\s+(?:line|sentence)$`, 'i'),
+  new RegExp(`^${APPEND_VERB}[\\s,]+(.+?)\\s+to\\s+(?:the\\s+)?(?:line|sentence)\\s+(.+)$`, 'i'),
+  new RegExp(`^${APPEND_VERB}[\\s,]+(.+?)\\s+to\\s+(?:the\\s+)?(.+?)\\s+(?:line|sentence)$`, 'i'),  // "…at the end of my answer": the last sentence
+  new RegExp(`^${APPEND_VERB}[\\s,]+(.+?)\\s+(?:at|to)\\s+(?:the\\s+)?end\\s+of\\s+(?:my|the)\\s+(answer)$`, 'i'),
+];
+const APPEND_HI = /^(?:कृपया\s+)?(?:वाक्य|लाइन)\s+(.+?)\s+के\s+(?:अंत|आखिर|आख़िर)\s+में\s+(.+?)\s+(?:जोड़ो|जोडो|जोड़\s+दो|जोड\s+दो|लिखो|लिख\s+दो)$/u;
+
+/** Which sentence "1", "number 2", "first", "second", "last" names; null if it is not exactly one. */
+function sentenceRef(words: string): number | null {
+  const t = normalise(words).filter((w) => w !== 'number' && w !== 'the');
+  if (t.length === 1 && (t[0] === 'last' || t[0] === 'answer' || t[0] === 'आखिरी' || t[0] === 'अंतिम')) return 0;
+  const num = readNumber(t, 0);
+  return num && num.exact && num.consumed === t.length && num.value >= 1 && num.value <= 999 ? num.value : null;
+}
+
+function matchAppend(cleaned: string): Intent | null {
+  let text: string | undefined;
+  let ref: string | undefined;
+  for (const re of APPEND_RE) {
+    const m = cleaned.match(re);
+    if (m) {
+      [text, ref] = [m[1], m[2]];
+      break;
+    }
+  }
+  const hi = text ? null : cleaned.normalize('NFC').match(APPEND_HI);
+  if (hi) [ref, text] = [hi[1], hi[2]];
+  if (!text || !ref) return null;
+  const sentence = sentenceRef(ref);
+  const words = text.replace(/["“”‘’]/g, '').replace(/^(?:the\s+)?words?\s+/i, '').trim();
+  if (sentence === null || !words || PRONOUN_SOURCE.test(words)) return null;
+  return { type: 'append', sentence, text: words };
+}
 
 /** Thresholds. Destructive actions demand more certainty. */
 export const MIN_CONFIDENCE = 0.75;
@@ -333,10 +384,16 @@ function matchOne(raw: string): MatchResult {
     const bare = (x: string) => x.replace(/["“”‘’]/g, '').replace(/^(?:the\s+)?word\s+/i, '').replace(/^'|'$/g, '').trim();
     const from = bare(rm[1]);
     const to = bare(rm[2]);
+    const marked = /^(?:the\s+)?word\s+|^["“‘']/i.test(rm[1].trim());
+    if (!marked && PRONOUN_SOURCE.test(from)) return { ok: false, heard, reason: 'no_match' };
+    if (rm === ch && CHOICE_TARGET.test(to)) return { ok: false, heard, reason: 'no_match' };
     // "replace X with X" can never be intended; the recogniser normalised a misspelling. Do nothing.
     if (from && to && from.toLowerCase() === to.toLowerCase()) return { ok: false, heard, reason: 'low_confidence', suggestion: 'spell' };
     if (from && to) return { ok: true, intent: { type: 'replace', from, to }, heard, confidence: 1 };
   }
+
+  const ap = matchAppend(cleaned);
+  if (ap) return { ok: true, intent: ap, heard, confidence: 1 };
 
   let best: Attempt | null = null;
   for (const tpl of TEMPLATES) {
@@ -360,6 +417,7 @@ function guessIntent(tokens: string[]): IntentType | undefined {
   if (has('cancel')) return 'cancel';
   if (has('question', 'questions') && tokens.some((t, i) => readNumber(tokens, i)?.exact && t !== 'one')) return 'goto_question';
   if (has('unanswered', 'left') && has('question', 'questions')) return 'unanswered';
+  if (has('last', 'final') && has('question')) return 'goto_question'; // "last" could mean previous or final: ask for the number
   if (has('skip', 'next')) return 'next_question';
   if (has('previous', 'back') && !has('read')) return 'prev_question';
   if (has('words', 'word')) return 'word_count';

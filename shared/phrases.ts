@@ -9,7 +9,7 @@ export const HELP_SHORT =
 export const HELP_FULL = [
   'Navigate: next question, previous question, go to question 2, repeat the question.',
   'Review: read my answer, read sentence 2, read the last sentence, read from sentence 2, read that back, spell a word.',
-  'Edit: scratch that, delete sentence 2, delete the last sentence, replace one word with another, add after sentence 2, new paragraph, new point, undo, and put it back (redo).',
+  'Edit: scratch that, delete sentence 2, delete the last sentence, replace one word with another, add words to the end of sentence 2, add after sentence 2, new paragraph, new point, undo, and put it back (redo).',
   'Status: time left, word count, which questions are unanswered.',
   'Voice: faster, slower, normal speed.',
   'Choice between two questions: mark question 6 chooses which one is marked.',

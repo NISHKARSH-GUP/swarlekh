@@ -89,7 +89,7 @@ Commands are recognised in English in every session, and also in Hindi when the 
 |---|---|
 | Navigate | next question · previous question · go to question 3 · repeat the question |
 | Review | read my answer · read sentence 2 · read the last sentence · read from sentence 2 · read that back · spell *word* |
-| Edit | scratch that · delete sentence 2 · delete the last sentence · replace *X* with *Y* · add after sentence 2 · new paragraph · new point · undo · redo (or "put it back") |
+| Edit | scratch that · delete sentence 2 · delete the last sentence · replace *X* with *Y* · add *X* to the end of sentence 2 (or append) · add after sentence 2 · new paragraph · new point · undo · redo (or "put it back") |
 | Status | time left · word count · which questions are unanswered |
 | Choice | mark question 6 · mark this question (when a paper says "answer either this or question 6") |
 | Finish | submit (spoken summary), then confirm or cancel |

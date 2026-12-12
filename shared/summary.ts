@@ -4,7 +4,7 @@ import { answerWords } from './document';
 import { percentile } from './golden';
 import { units, unitsAnswered } from './choice';
 
-const CORRECTIONS = new Set(['scratch', 'delete_sentence', 'delete_last', 'replace', 'undo', 'redo']);
+const CORRECTIONS = new Set(['scratch', 'delete_sentence', 'delete_last', 'replace', 'append', 'undo', 'redo']);
 
 export interface SessionSummary {
   totalMs: number;

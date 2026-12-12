@@ -7,7 +7,8 @@ import { MockStt } from '../../web/src/speech/stt';
 import { SilentTts } from '../../web/src/speech/tts';
 import { ServerSync } from '../../web/src/engine/persist';
 import { parseQuestions } from '../../shared/paper';
-import type { Paper, SessionState } from '../../shared/types';
+import { appendToSentence, sentenceText } from '../../shared/document';
+import type { Answer, Paper, SessionState } from '../../shared/types';
 
 const intent = (s: string) => {
   const m = matchCommand(s);
@@ -88,7 +89,7 @@ describe('a refused phrase names the closest safe command', () => {
   it.each([
     ['how many minutes do I still have', 'time_left'],
     ['please submit everything now', 'submit'],
-    ['I want to see question 4', 'goto_question'],
+    ['I would like question 4 now', 'goto_question'],
     ['skip ahead please', 'next_question'],
   ])('%s', (said, type) => {
     const m = matchCommand(said);
@@ -119,5 +120,106 @@ describe('the spoken refusal', () => {
     await e.runCommandText('Wood, cunt.');
     expect(said(e)).not.toMatch(/cunt/i);
     expect(said(e)).toMatch(/^I heard "Wood, …"/);
+  });
+});
+
+// Second judging pass (12 Dec 2026): phrasings the judges' off-script session refused, and edits that must not happen.
+describe('second pass: ordinals, erase, confirm, Hindi', () => {
+  it.each([
+    ['go to the second question', { type: 'goto_question', n: 2 }],
+    ['the third question', { type: 'goto_question', n: 3 }],
+    ['switch to the 4th question', { type: 'goto_question', n: 4 }],
+    ['read question 3', { type: 'goto_question', n: 3 }],
+    ['I want to go to question 4', { type: 'goto_question', n: 4 }],
+    ['erase sentence 2', { type: 'delete_sentence', n: 2 }],
+    ['erase the first sentence', { type: 'delete_sentence', n: 1 }],
+    ['scratch sentence 3', { type: 'delete_sentence', n: 3 }],
+    ['yes submit', { type: 'confirm' }],
+    ['Confirm submit.', { type: 'confirm' }],
+    ['समय कितना है', { type: 'time_left' }],
+    ['पूर्ववत करो।', { type: 'undo' }],
+  ])('%s', (said, want) => expect(intent(said)).toEqual(want));
+
+  it('"read question" with no number still reads the current question', () => {
+    expect(intent('read question')?.type).toBe('repeat_question');
+  });
+
+  it('"last question" is refused (previous or final?) and asks for the number', () => {
+    for (const s of ['last question', 'go to the last question']) {
+      const m = matchCommand(s);
+      expect(m.ok).toBe(false);
+      if (!m.ok) expect(m.suggestion).toBe('goto_question');
+    }
+  });
+
+  it('erasing by count still deletes nothing', () => {
+    expect(matchCommand('erase two sentences').ok).toBe(false);
+  });
+});
+
+describe('second pass: a replace must name words in the answer', () => {
+  it.each(['change it to b', 'replace it with b', 'change that to true', 'replace this with that', 'change it to option b', 'change everything to false', 'इसे बदलो'])(
+    '%s is refused',
+    (s) => expect(matchCommand(s).ok).toBe(false),
+  );
+  it('"change X to" an option letter or true/false is an answer, not an edit', () => {
+    expect(matchCommand('change cell to b').ok).toBe(false);
+    expect(matchCommand('change oxygen to option c').ok).toBe(false);
+  });
+  it('the word itself can still be replaced when it is named as a word', () => {
+    expect(intent('replace the word it with this')).toEqual({ type: 'replace', from: 'it', to: 'this' });
+    expect(intent('replace "that" with which')).toEqual({ type: 'replace', from: 'that', to: 'which' });
+    expect(intent('replace cell with b')).toEqual({ type: 'replace', from: 'cell', to: 'b' });
+    expect(intent('change cell to tissue')).toEqual({ type: 'replace', from: 'cell', to: 'tissue' });
+  });
+});
+
+// "Append carbon dioxide at the end of line 1" (owner's live try, 12 Dec 2026): words added to an existing sentence.
+describe('append words to the end of a sentence', () => {
+  it.each([
+    ['Append carbon dioxide at the end of line 1.', { type: 'append', sentence: 1, text: 'carbon dioxide' }],
+    ['add carbon dioxide at the end of line 1', { type: 'append', sentence: 1, text: 'carbon dioxide' }],
+    ['add water to sentence 2', { type: 'append', sentence: 2, text: 'water' }],
+    ['add oxygen and water at the end of sentence number 2', { type: 'append', sentence: 2, text: 'oxygen and water' }],
+    ['add water at the end of the second sentence', { type: 'append', sentence: 2, text: 'water' }],
+    ['append, and water to the last line', { type: 'append', sentence: 0, text: 'and water' }],
+    ['add water to the end of my answer', { type: 'append', sentence: 0, text: 'water' }],
+    ['वाक्य 1 के अंत में पानी जोड़ो', { type: 'append', sentence: 1, text: 'पानी' }],
+  ])('%s', (said, want) => expect(intent(said)).toEqual(want));
+
+  it('other commands that start with "add" stay what they were, and vague ones are refused', () => {
+    expect(intent('add after sentence 2')).toEqual({ type: 'add_after', n: 2 });
+    expect(matchCommand('add it to line 1').ok).toBe(false);
+    expect(matchCommand('add water to the line').ok).toBe(false);
+  });
+
+  const a: Answer = { questionId: 'q1', sentences: [
+    { id: 's1', parts: [{ pieceId: 'p1', text: 'Plants make food using chlorophyll,' }, { pieceId: 'p2', text: 'sunlight.' }] },
+    { id: 's2', parts: [{ pieceId: 'p3', text: 'Plants need water' }] },
+  ] };
+  it('goes before the full stop, as said, as a new part with no recording behind it', () => {
+    const r = appendToSentence(a, 1, 'carbon dioxide');
+    expect(sentenceText(r.answer.sentences[0])).toBe('Plants make food using chlorophyll, sunlight carbon dioxide.');
+    expect(r.answer.sentences[0].parts.at(-1)).toEqual({ pieceId: null, text: 'carbon dioxide.' });
+    expect(r.say).toBe('Added to sentence 1. It now reads: Plants make food using chlorophyll, sunlight carbon dioxide.');
+  });
+  it('a spoken comma becomes a comma; a sentence with no full stop gets none', () => {
+    expect(sentenceText(appendToSentence(a, 1, 'comma carbon dioxide').answer.sentences[0])).toBe('Plants make food using chlorophyll, sunlight, carbon dioxide.');
+    expect(sentenceText(appendToSentence(a, 2, 'and light.').answer.sentences[1])).toBe('Plants need water and light');
+  });
+  it('a sentence that does not exist changes nothing', () => {
+    expect(appendToSentence(a, 3, 'x')).toMatchObject({ changed: false, say: 'There is no sentence 3. The answer has 2 sentences.' });
+  });
+
+  const paper: Paper = { id: 'p', title: 'Paper', language: 'en-IN', durationMin: 30, extraTimeMin: 0, questions: parseQuestions('1. Describe photosynthesis. (5 marks)\n2. Describe respiration. (5 marks)') };
+  const fresh = (): SessionState => ({ id: 's', paperId: 'p', createdAt: 0, updatedAt: 0, currentQuestion: 0, answers: {}, pieces: {}, log: [], submitted: false });
+  it('in the engine: added, read back, and undone by "undo"', async () => {
+    const e = new Engine({ paper, session: fresh(), stt: new MockStt(), tts: new SilentTts(0), capture: null, sync: new ServerSync(false), ephemeral: true, waits: { read: 50, edit: 150, landing: 300 } });
+    await e.dictateText('Plants make food using sunlight. Oxygen is released.');
+    await e.runCommandText('Append carbon dioxide at the end of line 1.');
+    expect(e.answer.sentences.map(sentenceText)).toEqual(['Plants make food using sunlight carbon dioxide.', 'Oxygen is released.']);
+    expect(e.captions.at(-1)!.text).toMatch(/It now reads: Plants make food using sunlight carbon dioxide\./);
+    await e.runCommandText('undo');
+    expect(e.answer.sentences.map(sentenceText)).toEqual(['Plants make food using sunlight.', 'Oxygen is released.']);
   });
 });

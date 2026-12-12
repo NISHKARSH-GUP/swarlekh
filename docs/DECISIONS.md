@@ -315,3 +315,31 @@ A live test through Docker had real Sarvam speech saying 50 commands the way a f
 - **The refusal names a likely command, but only a safe one.** Key words decide the hint: "minutes" suggests time left, "submit" suggests submit (which still asks to confirm). The reply is: I heard "…". I did not change anything. Did you mean time left? Hold C and say it. Commands that delete or replace are never suggested. When no safe command fits, the reply is the old "Say help for the list of commands." Nothing is ever run from a guess.
 - **Swear words in the echo are blanked.** The refusal reads the misheard words back, and one recognition result in the live test held a swear word.
 - **Not changed.** The words sent to Sarvam to bias recognition (COMMAND_KEYTERMS), the confidence thresholds, and every documented command. Of the 50 live phrasings, 46 now work. The other four are refused on purpose: "start over" and "clear everything" would wipe work, and "make it bigger" and "pause" are not features. Tests: tests/unit/commands-natural.test.ts (44).
+
+
+## 54. Second judging pass: safer replace, ordinals, append, and the hold-to-talk checkbox (12 Dec 2026)
+
+A second simulated mentor round ran against the build from #53. These changes come from what it found and what the owner tried.
+
+- **A replace must name a word in the answer.** Under #53, "change it to b" (a student trying to change a multiple-choice answer) was taken as an edit at full confidence, and "replace it with b" already was. Both changed the word "it" in a written answer.
+  - Now a replace whose source is it, this, that, everything or similar is refused unless the word is named on purpose ("replace the word it with this", or in quotes).
+  - "change … to b" and "change … to true" are refused too: those are answers to a choice question, not edits.
+- **"last question" no longer goes back.** It could mean the previous question or the final one, so it is refused with "Did you mean go to question, and its number?"
+- **New phrasings.** Each one maps to an existing command:
+  - "go to the second question" (ordinals only)
+  - "read question 3" (going to a question reads it aloud)
+  - "I want to go to question 4"
+  - "erase sentence 2" and "scratch sentence 3", which keep the stricter bar for commands that delete
+  - "yes submit" and "confirm submit", which confirm (submitting still needs "submit" first)
+  - Hindi समय कितना है (time left) and पूर्ववत करो (undo)
+- **Multiple choice by position.** "the second one", "option two" and "the third option" are accepted.
+  - An ordinal on its own counts only when it is not a word in any option. With options "First law, Second law", "the first one" is refused rather than guessed.
+  - Negation is still refused ("not the second one").
+- **Append (new command).** The owner said "Append carbon dioxide at the end of line 1" and it was refused: there was no command for adding words to an existing sentence. ("add after sentence N" places the next dictation as a new sentence.)
+  - Now "append X at the end of line N", "add X to sentence N", "add X at the end of the second sentence", "add X to the end of my answer" and "वाक्य N के अंत में X जोड़ो" all work.
+  - The words go in exactly as said, before the full stop, and the new sentence is read back. A spoken "comma" at the start becomes a comma. No other punctuation is added.
+  - The added words are a new part with no recording behind them, so the answer sheet does not play an old clip for words that were not in it. Undo reverses it.
+  - "add it to line 1" is refused.
+  - The spoken help and the README list it, and the help audio was regenerated.
+- **Hold-to-talk checkbox.** The page treated every input as a text field, so Space on the focused "Hold Space to talk" checkbox unticked it instead of starting dictation. Only typed inputs, text areas, selects and editable text keep the keys now. A browser test that failed before the fix passes after it.
+- **Not changed.** COMMAND_KEYTERMS and the thresholds. Tests: tests/unit/commands-natural.test.ts, tests/unit/objective-ordinal.test.ts, and the checkbox test in tests/e2e/slice.spec.ts.
