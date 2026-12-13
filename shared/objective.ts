@@ -196,7 +196,13 @@ export function readMcq(text: string, options: string[]): McqResult {
   // no letter: words alone, if they clearly name one option
   const exact = strong.filter((s) => s.score === 1);
   const pick = exact.length === 1 ? exact[0] : strong.length === 1 ? strong[0] : undefined;
-  if (pick && content.length) return { ok: true, index: pick.i, via: 'words' };
+  if (pick && content.length) {
+    // "carbon dioxide and oxygen" names two options: the words left after the pick's own must not half-name another
+    const own = tokens(options[pick.i]).filter((w) => !STOP.has(w));
+    const left = content.filter((s) => !own.some((w) => near(s, w)));
+    if (left.length && scored.some((x) => x.i !== pick.i && overlap(left, options[x.i]).score >= 0.5)) return { ok: false, reason: 'several', heard: text.trim() };
+    return { ok: true, index: pick.i, via: 'words' };
+  }
   return { ok: false, reason: strong.length > 1 ? 'several' : 'none', heard: text.trim() };
 }
 

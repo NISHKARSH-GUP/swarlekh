@@ -32,3 +32,25 @@ describe('multiple choice by position', () => {
     expect(readMcq('option two nitrogen', O)).toMatchObject({ ok: false, reason: 'conflict' });
   });
 });
+
+// Naming two options by their words was recorded as one ("carbon dioxide and oxygen" → C). Refused now (13 Dec 2026).
+describe('two options named by their words', () => {
+  it.each(['carbon dioxide and oxygen', 'oxygen and carbon dioxide', 'hydrogen carbon dioxide'])('%s is refused', (said) =>
+    expect(readMcq(said, O)).toMatchObject({ ok: false, reason: 'several' }),
+  );
+  it('one option, with or without extra words, is still accepted', () => {
+    expect(readMcq('carbon dioxide', O)).toMatchObject({ ok: true, index: 1 });
+    expect(readMcq('it is carbon dioxide', O)).toMatchObject({ ok: true, index: 1 });
+    expect(readMcq('carbon dioxide gas', O)).toMatchObject({ ok: true, index: 1 });
+    expect(readMcq('option B carbon dioxide', O)).toMatchObject({ ok: true, index: 1 });
+  });
+  it('options that share words, and an option that itself names two things', () => {
+    const G = ['Carbon dioxide', 'Carbon monoxide', 'Sulphur dioxide', 'Oxygen'];
+    expect(readMcq('carbon dioxide', G)).toMatchObject({ ok: true, index: 0 });
+    expect(readMcq('sulphur dioxide and carbon dioxide', G)).toMatchObject({ ok: false, reason: 'several' });
+    const B = ['Oxygen', 'Nitrogen', 'Both oxygen and nitrogen', 'None of these'];
+    expect(readMcq('both oxygen and nitrogen', B)).toMatchObject({ ok: true, index: 2 });
+    expect(readMcq('oxygen', B)).toMatchObject({ ok: true, index: 0 });
+    expect(readMcq('none of these', B)).toMatchObject({ ok: true, index: 3 });
+  });
+});

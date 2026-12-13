@@ -268,3 +268,9 @@ describe('replace with the sentence named', () => {
     expect(e.captions.at(-1)!.text).toBe('There is no sentence 9. The answer has 2 sentences. Nothing changed.');
   });
 });
+
+describe('"read the options" re-reads the question with its options', () => {
+  it.each(['read the options', 'What are the options?', 'repeat the options', 'read the choices', 'विकल्प पढ़ो'])('%s', (said) =>
+    expect(intent(said)?.type).toBe('repeat_question'),
+  );
+});

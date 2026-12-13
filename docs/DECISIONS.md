@@ -355,3 +355,11 @@ A second simulated mentor round ran against the build from #53. These changes co
   - the sentence does not contain the word;
   - the sentence does not exist ("There is no sentence 9 …").
 - **Unchanged.** Without a number the words are kept as said ("replace pen with pen holder in line"). Every other replace, in English and Hindi, parses as before. Tests are in tests/unit/commands-natural.test.ts.
+
+
+## 56. "read the options", and two options named by their words (13 Dec 2026, between evaluation visits)
+
+- **"read the options"**, "what are the options", "read the choices" and Hindi "विकल्प पढ़ो" now re-read the question. A multiple-choice question is always read with its options. Before, these were refused.
+- **Naming two options by their words is refused.** "carbon dioxide and oxygen" was recorded as option C, which broke the "exactly one answer" rule (#43).
+  - Now, once one option is picked, the leftover words are checked. If they name at least half of another option, nothing is recorded and the student hears "I heard more than one option".
+  - One option with extra words is still accepted ("carbon dioxide gas", "it is carbon dioxide"). So is an option that itself names two things ("Both oxygen and nitrogen"), and so are options that share words ("Carbon dioxide" when "Sulphur dioxide" is also an option).
