@@ -1,4 +1,4 @@
-// Main screen for judges and supervisors. Copy uses only the facts in the brief and our own measurements.
+// Main screen for supervisors and examiners. Copy uses only sourced facts and our own measurements.
 import { KEYS } from '../config/keys';
 import { HeroFigure } from './HeroFigure';
 
@@ -121,7 +121,7 @@ export function Home() {
       </main>
 
       <footer className="home-foot">
-        <p>Built for Scaler × Wispr Flow “Build for Bharat”, Round 2: inclusive education. <a href={REPO}>Source on GitHub</a>.</p>
+        <p><a href={REPO}>Source on GitHub</a>.</p>
       </footer>
     </>
   );

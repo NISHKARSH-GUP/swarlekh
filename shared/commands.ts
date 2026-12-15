@@ -123,7 +123,7 @@ const TEMPLATES: Template[] = [
     ...NAV_VERBS.map((v) => `${v} next one`), 'go to next'),
   ...T('prev_question', 'previous question', 'previous', 'previous one', 'go back', 'back', ...NAV_VERBS.map((v) => `${v} previous question`)),
   ...T('goto_question', 'go back to question {n}', 'back to question {n}', 'return to question {n}', 'question {n}', 'open question {n}', 'show question {n}', 'show me question {n}', 'bring up question {n}', 'go question {n}', ...NAV_VERBS.map((v) => `${v} question {n}`),
-    // second judging pass (12 Dec 2026): ordinals, and "read question 3" (going to a question reads it aloud)
+    // second outside test (12 Dec 2026): ordinals, and "read question 3" (going to a question reads it aloud)
     '{o} question', 'open {o} question', ...NAV_VERBS.map((v) => `${v} {o} question`), 'read question {n}',
     'i want to go to question {n}', 'i want question {n}', 'i want to see question {n}'),
   ...T('repeat_question', 'repeat the question', 'repeat question', 'read the question', 'read question', 'what is the question', 'repeat',

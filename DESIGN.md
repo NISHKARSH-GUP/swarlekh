@@ -1,6 +1,6 @@
 ---
 name: Swarlekh
-description: An answer sheet you never have to look at. A calm, editorial live view for supervisors and judges; every action works without the screen.
+description: An answer sheet you never have to look at. A calm, editorial live view for supervisors and examiners; every action works without the screen.
 colors:
   light:
     paper: "#F7F4EC"        # page ground, warm exam-paper white
@@ -57,7 +57,7 @@ components:
 Swarlekh should look like a well-set exam paper. It has a warm paper ground, a
 single answer sheet with ruled margins, numbered sentences, and one ink-blue
 accent, the colour of a fountain pen. It should feel calm and quiet. The student
-never needs the screen. Sighted supervisors and judges use it to see exactly
+never needs the screen. Sighted supervisors and examiners use it to see exactly
 what is happening, so the screen must stay a faithful live view.
 
 ## Colours
@@ -116,5 +116,5 @@ drop like paper on a desk. Corners are mostly small. The state pill is round.
 - Don't use gradients, glass, stock photos or decorative illustration. An illustration is allowed when it explains the mechanism, like the hero's answer-sheet scene.
 - Don't use motion that delays input.
 - Don't use hype copy.
-- Don't use any number not in the brief.
+- Don't use any number we have not measured or sourced.
 - Don't use colour-only states.

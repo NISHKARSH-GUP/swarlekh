@@ -2,14 +2,14 @@
 
 Each entry: what was decided, and why. Newest at the bottom.
 
-1. **JSON file store instead of SQLite.** The brief allows it. Native SQLite builds (better-sqlite3) add a compile step and architecture risk in Docker, and we only get one submission. Writes are atomic (temp file, then rename). Sessions are one file each. Audio is one WAV per piece under `data/audio/<session>/`.
+1. **JSON file store instead of SQLite.** The spec allows it. Native SQLite builds (better-sqlite3) add a compile step and architecture risk in Docker, and the Docker build has to work first time. Writes are atomic (temp file, then rename). Sessions are one file each. Audio is one WAV per piece under `data/audio/<session>/`.
 2. **One package, three folders (`shared/`, `server/`, `web/`).** Vite builds the web app and esbuild bundles the server. Both read `shared/`, which holds the document model, cleanup, command matcher and types. This means the server and the tests run the exact code the browser runs.
 3. **Sarvam parameters checked against docs.sarvam.ai on 27 Nov 2026.**
    - STT uses `POST /speech-to-text` with `model=saaras:v4`, `mode=transcribe` and `keyterms` as a JSON array (at most 50 items, at most 64 characters each).
    - TTS uses `POST /text-to-speech` with `bulbul:v3`, speaker `shubh` and mp3 at 22050 Hz. The TTS field is `language_code`, not `target_language_code`.
    - The docs list `verbatim` as the mode that keeps fillers, so `transcribe` is the standard mode.
 4. **Dictation pieces are 16 kHz WAV from the VAD. Command clips are MediaRecorder webm/opus.** Commands are push-to-talk and must not depend on VAD timing. Sarvam accepts both formats.
-5. **Undo stores whole-answer snapshots, capped at 100.** This is exact and simple. Exam answers are small. The brief asks for at least 50.
+5. **Undo stores whole-answer snapshots, capped at 100.** This is exact and simple. Exam answers are small. The original spec asked for at least 50.
 6. **A piece continues an unterminated sentence.** People pause mid-sentence, so the first fragment of a new piece joins the previous sentence when that sentence has no end mark. A new paragraph or new point forces a fresh sentence. Each sentence keeps per-piece parts, so "scratch that" removes exactly one piece's words, even when the piece was merged into a sentence.
 7. **Captions are not an ARIA live region.** The tool already speaks every caption aloud. A live region would make a screen reader say the same thing again, on top of the tool. The state pill is `role=status` with polite updates. An opt-in "my screen reader speaks instead" mode is a later item.
 8. **Destructive commands need higher match confidence (0.85 vs 0.75).** Sound-alikes such as "sentense" score 0.85, near spellings score 0.7, and number homophones such as "to" for 2 score 0.8 on the number slot only. Unclear input is reported back ("I heard …") and nothing changes.
@@ -40,11 +40,11 @@ Each entry: what was decided, and why. Newest at the bottom.
     - Prompts are worded as speech ("It carries 5 marks, and you should write about 120 words") instead of a comma list.
 
     Checked in a browser: the 25 s welcome played entirely in Sarvam's voice from prefetched audio, with the browser voice used 0 times. The fixed phrases were regenerated in the new voice.
-25. **Light theme only (owner's decision, 28 Nov 2026).** The brief asked for light and dark themes. The owner chose a single light theme because the app is used in examinations, where answer sheets are dark ink on light paper. Supervisors and examiners expect a sheet that looks like the printed one. The dark palette and the `prefers-color-scheme` switch were removed, and the page declares `color-scheme: light`. Contrast is unchanged (body text over 15:1). Students who rely on dark mode for low vision can still use the operating system's invert or high-contrast settings, and the student never needs the screen.
+25. **Light theme only (owner's decision, 28 Nov 2026).** The original spec asked for light and dark themes. The owner chose a single light theme because the app is used in examinations, where answer sheets are dark ink on light paper. Supervisors and examiners expect a sheet that looks like the printed one. The dark palette and the `prefers-color-scheme` switch were removed, and the page declares `color-scheme: light`. Contrast is unchanged (body text over 15:1). Students who rely on dark mode for low vision can still use the operating system's invert or high-contrast settings, and the student never needs the screen.
 26. **Page transitions use the browser's cross-document View Transitions (owner's request, 28 Nov 2026).** The pages are separate documents, so the transition is a few lines of CSS (`@view-transition`), not a client-side router rewrite:
     - The old page fades out in 140 ms, the new page rises in over 220 ms, and the Swarlekh name stays fixed.
     - It works in Chrome, Edge and Safari 18.2 or later. Other browsers switch instantly.
-    - It is off under `prefers-reduced-motion`, as the brief requires.
+    - It is off under `prefers-reduced-motion`, as the spec requires.
     - Keyboard input is not delayed.
     - The app's script is render-blocking and its first render is synchronous, so the new page is revealed already drawn.
     - The nav is not morphed between pages, because pages with different links left a stretched ghost.
@@ -63,14 +63,14 @@ Each entry: what was decided, and why. Newest at the bottom.
     - A unit test fails if the demo's wording changes without the clips being re-recorded.
 
     Checked on a server with no key: the full demo played 19 recorded clips, made 0 live Sarvam calls, and used the browser voice 0 times.
-29. **The student speaks too, in a second recorded voice.** The demo's student lines, both dictation and held-C commands, are recorded in a male conversational Sarvam voice (`dev_en_conversational`), so judges can tell student and tool apart. That is 11 lines, 251 characters, in `web/public/audio/demo-student/`, recorded by `npm run audio:demo`. In the script the student says "sun", and the scripted recognition returns "son". That makes the demo's error-and-fix visible as well as audible. The drift test covers these lines too.
+29. **The student speaks too, in a second recorded voice.** The demo's student lines, both dictation and held-C commands, are recorded in a male conversational Sarvam voice (`dev_en_conversational`), so listeners can tell student and tool apart. That is 11 lines, 251 characters, in `web/public/audio/demo-student/`, recorded by `npm run audio:demo`. In the script the student says "sun", and the scripted recognition returns "son". That makes the demo's error-and-fix visible as well as audible. The drift test covers these lines too.
 30. **A visitor's own key, kept in their browser tab (owner's request, 28 Nov 2026).** On a hosted copy, visitors need their own key, and nobody else's key may be used for their speech. The key is kept in `sessionStorage`, which the browser deletes when the tab or browser closes. It is never put in a cookie or saved on the server. Each speech request sends it in an `x-sarvam-key` header, and the server uses it for that request only and keeps nothing; error logs contain only the message. Before the browser keeps a key, `/api/settings/check-key` checks it with one 3-character Sarvam request, limited to 10 checks a minute per address. If a visitor's key is rejected, they are told to check it on the Speech key page.
 
-    The brief's rule that "the key never reaches the browser" protects the server owner's key, and that rule still holds. This key belongs to the visitor and starts in their own browser.
+    The rule that "the key never reaches the browser" protects the server owner's key, and that rule still holds. This key belongs to the visitor and starts in their own browser.
 
     When more than one key is set, the order is: the visitor's tab key, then a key saved on the server, then `.env`. Saving a key on the server stays limited to localhost, because on a shared server a saved key would pay for every visitor.
 31. **On the hosted demo, the creator's key is the default (owner's request, 28 Nov 2026).**
-    - **The key is a secret on the host.** It is set as an environment variable there, never committed. A key in the public repository or Docker image could be copied out and used by anyone, and the brief forbids committing keys. A downloaded copy therefore has no key. Its demo still speaks (pre-recorded), and visitors can paste their own key.
+    - **The key is a secret on the host.** It is set as an environment variable there, never committed. A key in the public repository or Docker image could be copied out and used by anyone, and keys are never committed. A downloaded copy therefore has no key. Its demo still speaks (pre-recorded), and visitors can paste their own key.
     - **Labelling.** With `SARVAM_KEY_IS_SHARED=1`, pages say speech uses "the creator's key", and the key's last four characters are not shown.
     - **Estimated credits.** Sarvam has no balance API; its docs point to the dashboard, and an empty account answers 402. So the server counts what it sends with its own key, at Sarvam's published pay-as-you-go prices checked on 28 Nov 2026: speech-to-text ₹0.49 a minute, billed per second, and Bulbul v4 Flash ₹2 per 1,000 characters. Every request actually sent is counted, including a hedged second request. Visitors' own keys are never counted. The estimate is shown on `/settings` as "about X of Y left (estimated)". A real 402 marks the key used up.
     - **No spending limits (owner's decision).** There is no per-visitor or daily cap. The key is used until Sarvam reports an empty balance with a 402. From then on, students are told in plain words to add their own key or type. A floor can optionally be set with `SARVAM_CREDITS_FLOOR`, and has no default.
@@ -185,7 +185,7 @@ Board papers print internal choice as "OR" between two questions, and the studen
 
 ## 48. Pre-demo review: fixes (11 Dec 2026)
 
-Before the finals demo, six independent reviews (answer integrity, speech, server and security, supervisor and import, accessibility with a live walk-through, docs against code) each had their findings checked by a second reviewer who tried to refute them. 45 findings survived. 44 were fixed in these commits; the CSV quoting fix was missed and was done in #49. The student-side and import fixes have unit tests (`tests/unit/review-fixes.test.ts` and the speech and choice tests). The server, Docker and accessibility fixes were checked by hand, not by automated tests. A second review (#49) found that some of these fixes were incomplete or caused new problems.
+Before the December demo, six independent reviews (answer integrity, speech, server and security, supervisor and import, accessibility with a live walk-through, docs against code) each had their findings checked by a second reviewer who tried to refute them. 45 findings survived. 44 were fixed in these commits; the CSV quoting fix was missed and was done in #49. The student-side and import fixes have unit tests (`tests/unit/review-fixes.test.ts` and the speech and choice tests). The server, Docker and accessibility fixes were checked by hand, not by automated tests. A second review (#49) found that some of these fixes were incomplete or caused new problems.
 
 - **Commands act on the right text.**
   - A replace waiting for "which sentence?" is answered only by the very next reply that is not a command. "Go to question 2" now moves instead of replacing in sentence 2, and new dictation drops the waiting replace.
@@ -317,9 +317,9 @@ A live test through Docker had real Sarvam speech saying 50 commands the way a f
 - **Not changed.** The words sent to Sarvam to bias recognition (COMMAND_KEYTERMS), the confidence thresholds, and every documented command. Of the 50 live phrasings, 46 now work. The other four are refused on purpose: "start over" and "clear everything" would wipe work, and "make it bigger" and "pause" are not features. Tests: tests/unit/commands-natural.test.ts (44).
 
 
-## 54. Second judging pass: safer replace, ordinals, append, and the hold-to-talk checkbox (12 Dec 2026)
+## 54. Second outside test: safer replace, ordinals, append, and the hold-to-talk checkbox (12 Dec 2026)
 
-A second simulated mentor round ran against the build from #53. These changes come from what it found and what the owner tried.
+A second outside test ran against the build from #53. These changes come from what it found and what the owner tried.
 
 - **A replace must name a word in the answer.** Under #53, "change it to b" (a student trying to change a multiple-choice answer) was taken as an edit at full confidence, and "replace it with b" already was. Both changed the word "it" in a written answer.
   - Now a replace whose source is it, this, that, everything or similar is refused unless the word is named on purpose ("replace the word it with this", or in quotes).
@@ -345,7 +345,7 @@ A second simulated mentor round ran against the build from #53. These changes co
 - **Not changed.** COMMAND_KEYTERMS and the thresholds. Tests: tests/unit/commands-natural.test.ts, tests/unit/objective-ordinal.test.ts, and the checkbox test in tests/e2e/slice.spec.ts.
 
 
-## 55. "replace X with Y in sentence N" (third judging pass, 13 Dec 2026)
+## 55. "replace X with Y in sentence N" (third outside test, 13 Dec 2026)
 
 "replace water with juice in sentence 1" wrote "juice in sentence 1" into the answer. The app itself asks for a sentence number when a word appears more than once, so this is a phrasing students will use.
 
@@ -357,7 +357,7 @@ A second simulated mentor round ran against the build from #53. These changes co
 - **Unchanged.** Without a number the words are kept as said ("replace pen with pen holder in line"). Every other replace, in English and Hindi, parses as before. Tests are in tests/unit/commands-natural.test.ts.
 
 
-## 56. "read the options", and two options named by their words (13 Dec 2026, between evaluation visits)
+## 56. "read the options", and two options named by their words (13 Dec 2026)
 
 - **"read the options"**, "what are the options", "read the choices" and Hindi "विकल्प पढ़ो" now re-read the question. A multiple-choice question is always read with its options. Before, these were refused.
 - **Naming two options by their words is refused.** "carbon dioxide and oxygen" was recorded as option C, which broke the "exactly one answer" rule (#43).

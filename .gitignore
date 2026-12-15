@@ -30,3 +30,8 @@ sound-options/
 
 # Real question papers for testing upload: CBSE/CISCE material, kept local, never committed
 papers-local/
+
+# Promo film and voice samples: kept local, never committed
+Swarlekh-film/
+Swarlekh-film.mp4
+swarlekh-voice-samples/

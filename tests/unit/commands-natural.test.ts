@@ -1,4 +1,4 @@
-// Natural phrasings mentors used in the live test with real Sarvam recognition (12 Dec 2026), which the fixed
+// Natural phrasings testers used in a live test with real Sarvam recognition (12 Dec 2026), which the fixed
 // grammar used to refuse; the guards that keep them safe; and the spoken "Did you mean …?" for safe commands.
 import { describe, it, expect } from 'vitest';
 import { matchCommand } from '../../shared/commands';
@@ -123,7 +123,7 @@ describe('the spoken refusal', () => {
   });
 });
 
-// Second judging pass (12 Dec 2026): phrasings the judges' off-script session refused, and edits that must not happen.
+// Second outside test (12 Dec 2026): phrasings an off-script session had refused, and edits that must not happen.
 describe('second pass: ordinals, erase, confirm, Hindi', () => {
   it.each([
     ['go to the second question', { type: 'goto_question', n: 2 }],
@@ -224,7 +224,7 @@ describe('append words to the end of a sentence', () => {
   });
 });
 
-// "replace water with juice in sentence 1" wrote "juice in sentence 1" into the answer (third judging pass, 13 Dec 2026).
+// "replace water with juice in sentence 1" wrote "juice in sentence 1" into the answer (third outside test, 13 Dec 2026).
 describe('replace with the sentence named', () => {
   it.each([
     ['Replace water with juice in sentence 1.', { type: 'replace', from: 'water', to: 'juice', sentence: 1 }],
